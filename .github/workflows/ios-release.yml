@@ -71,6 +71,10 @@ jobs:
           echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
 
       # The build number is this workflow's run number, so every upload has a higher one.
+      #
+      # The archive is left unsigned. Signing it here would make Xcode ask Apple for a development
+      # profile, and that fails on a team with no registered devices ("Your team has no devices").
+      # The export step below signs it for the App Store instead, which needs no devices.
       - name: Archive
         run: |
           xcodebuild archive \
@@ -80,12 +84,10 @@ jobs:
             -configuration Release \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/SlipHappens.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
 
       - name: Export the signed app
