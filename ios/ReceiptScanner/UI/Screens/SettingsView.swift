@@ -1,0 +1,187 @@
+import SwiftUI
+
+/// Your name for the form, the recent-photos recovery screen, and the account.
+struct SettingsView: View {
+    @EnvironmentObject private var app: AppModel
+
+    @State private var nameOpen = false
+    @State private var nameDraft = ""
+    @State private var confirmDelete = false
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    nameDraft = app.fullName
+                    nameOpen = true
+                } label: {
+                    LabeledContent("Full name", value: app.fullName.isBlank ? "Not set" : app.fullName)
+                }
+                .foregroundStyle(Theme.ink)
+            } header: {
+                Text("Your name")
+            } footer: {
+                Text("Printed on the claim form. Your first name fills in Names on each new receipt.")
+            }
+
+            Section {
+                NavigationLink(value: Route.recentPhotos) {
+                    Text("Recent photos")
+                }
+            } header: {
+                Text("Lost a scan?")
+            } footer: {
+                Text("Your 15 newest photos are kept for 2 weeks. Tap one to read it again.")
+            }
+
+            Section {
+                LabeledContent("Signed in as", value: app.email)
+                Button("Sign out") {
+                    Task { await app.signOut() }
+                }
+                Button("Delete account", role: .destructive) {
+                    confirmDelete = true
+                }
+            } header: {
+                Text("Account")
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Deleting your account removes your receipts and photos for good.")
+                    if let error {
+                        Text(error).foregroundStyle(Theme.danger)
+                    }
+                }
+            }
+            .disabled(busy)
+
+            Section {
+                if let url = AppConfig.privacyPolicyURL {
+                    Link("Privacy policy", destination: url)
+                }
+                LabeledContent("Version", value: AppConfig.version)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Theme.ground)
+        .navigationTitle("Settings")
+        .alert("Your name", isPresented: $nameOpen) {
+            TextField("Full name", text: $nameDraft)
+                .textInputAutocapitalization(.words)
+            Button("Save") {
+                if !nameDraft.isBlank { app.setFullName(nameDraft) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("As it should appear on the claim form.")
+        }
+        .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete account", role: .destructive) {
+                Task { await deleteAccount() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your receipts and photos are deleted with it. This can't be undone.")
+        }
+    }
+
+    private func deleteAccount() async {
+        busy = true
+        error = nil
+        do {
+            try await app.deleteAccount()
+        } catch let failure {
+            error = userMessage(for: failure)
+        }
+        busy = false
+    }
+}
+
+/// Recovery: the last 15 photos (kept for up to 2 weeks). Tapping one reads it again and opens the
+/// review screen, e.g. if a save failed or a receipt was deleted by mistake.
+struct RecentPhotosView: View {
+    @EnvironmentObject private var app: AppModel
+    @State private var photos: [StoredImage] = []
+    @State private var loading = true
+    @State private var error: String?
+
+    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 8)]
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.ground)
+            .navigationTitle("Recent photos")
+            .navigationBarTitleDisplayMode(.inline)
+            .task { await load() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if loading {
+            ProgressView()
+        } else if let error {
+            Text(error)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.ink)
+                .padding(32)
+        } else if photos.isEmpty {
+            Text("No photos stored. The last 15 photos are kept for 2 weeks.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.inkMuted)
+                .padding(32)
+        } else {
+            ScrollView {
+                Text("Tap a photo to read it again. The last 15 are kept for 2 weeks.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.inkMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(photos) { photo in
+                        Button {
+                            app.review = .stored(path: photo.name)
+                        } label: {
+                            photoCell(photo)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Receipt photo from \(savedOn(photo))")
+                    }
+                }
+                .padding(12)
+            }
+        }
+    }
+
+    private func photoCell(_ photo: StoredImage) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Color.clear
+                .aspectRatio(3 / 4, contentMode: .fit)
+                .overlay {
+                    StoredImageView(path: photo.name, contentMode: .fill)
+                }
+                .background(Theme.paper)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            Text(savedOn(photo))
+                .font(.footnote)
+                .foregroundStyle(Theme.inkMuted)
+        }
+    }
+
+    private func savedOn(_ photo: StoredImage) -> String {
+        String(photo.createdAt.prefix(10))
+    }
+
+    private func load() async {
+        do {
+            photos = try await app.api.recentImages()
+            error = nil
+        } catch let failure {
+            if !isCancellation(failure) { error = userMessage(for: failure) }
+        }
+        loading = false
+    }
+}

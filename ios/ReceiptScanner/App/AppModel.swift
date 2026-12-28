@@ -1,0 +1,106 @@
+import SwiftUI
+import UIKit
+
+/// The three ways into the review screen.
+enum ReviewInput: Identifiable {
+    /// A fresh photo to upload, then read.
+    case capture(UIImage)
+    /// A photo already in storage (from "Recent photos") to read again.
+    case stored(path: String)
+    /// An existing receipt to edit.
+    case edit(id: String)
+
+    var id: String {
+        switch self {
+        case .capture: return "capture"
+        case .stored(let path): return "stored-\(path)"
+        case .edit(let id): return "edit-\(id)"
+        }
+    }
+}
+
+/// Screens pushed onto the navigation stack from the receipts list.
+enum Route: Hashable {
+    case detail(id: String)
+    case settings
+    case recentPhotos
+}
+
+/// App-wide state: who is signed in, their name for the form, and what is being reviewed.
+@MainActor
+final class AppModel: ObservableObject {
+    enum Phase {
+        /// Config.xcconfig has no Supabase project in it.
+        case notConfigured
+        case signedOut
+        case signedIn
+    }
+
+    @Published private(set) var phase: Phase
+    @Published private(set) var email: String
+    /// The claimant's name, kept on the device. The full name goes in the form's "Name" box; the
+    /// first name is the default for each receipt's "Names" column.
+    @Published private(set) var fullName: String
+    /// Non-nil while the review screen is open.
+    @Published var review: ReviewInput?
+    /// Goes up whenever receipts are saved or deleted, so lists know to reload.
+    @Published private(set) var dataVersion = 0
+
+    let api: Supabase
+
+    private static let fullNameKey = "full_name"
+
+    init() {
+        fullName = UserDefaults.standard.string(forKey: Self.fullNameKey) ?? ""
+
+        guard let url = AppConfig.supabaseURL, let key = AppConfig.supabaseAnonKey else {
+            api = Supabase(baseURL: URL(string: "https://invalid.invalid")!, anonKey: "")
+            phase = .notConfigured
+            email = ""
+            return
+        }
+
+        api = Supabase(baseURL: url, anonKey: key)
+        let saved = SessionStore.load()
+        phase = saved == nil ? .signedOut : .signedIn
+        email = saved?.email ?? ""
+
+        Task { [weak self, api = self.api] in
+            await api.setOnSessionEnded { [weak self] in
+                Task { @MainActor [weak self] in self?.sessionEnded() }
+            }
+        }
+    }
+
+    func signIn(email: String, password: String) async throws {
+        let session = try await api.signIn(email: email, password: password)
+        self.email = session.email
+        phase = .signedIn
+    }
+
+    func signOut() async {
+        await api.signOut()
+        sessionEnded()
+    }
+
+    func deleteAccount() async throws {
+        try await api.deleteAccount()
+        sessionEnded()
+    }
+
+    func setFullName(_ value: String) {
+        fullName = value.trimmed
+        UserDefaults.standard.set(fullName, forKey: Self.fullNameKey)
+    }
+
+    /// Call after saving or deleting receipts.
+    func dataChanged() {
+        dataVersion += 1
+    }
+
+    private func sessionEnded() {
+        review = nil
+        email = ""
+        phase = .signedOut
+    }
+}

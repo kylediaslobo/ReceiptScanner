@@ -1,0 +1,91 @@
+name: iOS build
+
+# Compiles the iPhone app and runs its tests on a Mac runner, because it can't be built on Windows.
+# This checks that the app builds; it doesn't sign or upload anything.
+
+on:
+  push:
+    branches: [main, ios]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # App Store uploads need Xcode 26 or later; macos-26 has it as the default.
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Write Config.xcconfig
+        run: bash scripts/make-config.sh
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Pick an iPhone simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices, reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for device in devices[runtime]:
+                  if "iPhone" in device["name"]:
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit("No iPhone simulator is installed")
+          ')
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        run: |
+          mkdir -p "$RUNNER_TEMP/sample"
+          # TEST_RUNNER_ variables reach the tests with the prefix removed.
+          TEST_RUNNER_SAMPLE_DIR="$RUNNER_TEMP/sample" xcodebuild test \
+            -quiet \
+            -project ReceiptScanner.xcodeproj \
+            -scheme ReceiptScanner \
+            -destination "id=$SIMULATOR" \
+            CODE_SIGNING_ALLOWED=NO
+
+      # The .xlsx is zipped by the app's own code, so check that a standard tool can open it.
+      - name: Check the sample claim form
+        run: |
+          python3 - "$RUNNER_TEMP/sample/sample-claim-form.xlsx" <<'EOF'
+          import sys, zipfile
+          from xml.dom import minidom
+
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              bad = archive.testzip()
+              if bad:
+                  sys.exit(f"Corrupt entry: {bad}")
+              for name in archive.namelist():
+                  minidom.parseString(archive.read(name))
+              print("Valid .xlsx with", len(archive.namelist()), "parts")
+          EOF
+
+      # A claim form written by the tests, for checking the Excel layout without a phone.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-claim-form-ios
+          path: ${{ runner.temp }}/sample/sample-claim-form.xlsx
