@@ -45,23 +45,36 @@ enum ReceiptCrop {
     /// The same as `cropped`, on the calling thread.
     static func cropNow(_ photo: UIImage) -> UIImage? {
         // Vision and Core Image work on the raw pixels, so turn the photo upright first.
-        guard let upright = ImageProcessing.upright(photo, maxEdge: 3000).cgImage else { return nil }
+        guard let upright = ImageProcessing.upright(photo, maxEdge: 3000).cgImage,
+              let finding = try? find(in: upright),
+              shouldCrop(confidence: finding.confidence, corners: finding.corners)
+        else { return nil }
+        return straighten(upright, corners: finding.corners)
+    }
 
+    struct Finding {
+        let confidence: Float
+        let corners: Corners
+    }
+
+    /// Where Vision sees a document in the image, if anywhere. Throws when Vision itself can't run.
+    static func find(in image: CGImage) throws -> Finding? {
         let request = VNDetectDocumentSegmentationRequest()
-        do {
-            try VNImageRequestHandler(cgImage: upright, options: [:]).perform([request])
-        } catch {
-            return nil
-        }
+        #if targetEnvironment(simulator)
+        // A simulator on a build machine has no graphics chip for Vision to use.
+        request.usesCPUOnly = true
+        #endif
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
         guard let found = request.results?.first else { return nil }
-        let corners = Corners(
-            topLeft: found.topLeft,
-            topRight: found.topRight,
-            bottomRight: found.bottomRight,
-            bottomLeft: found.bottomLeft
+        return Finding(
+            confidence: found.confidence,
+            corners: Corners(
+                topLeft: found.topLeft,
+                topRight: found.topRight,
+                bottomRight: found.bottomRight,
+                bottomLeft: found.bottomLeft
+            )
         )
-        guard shouldCrop(confidence: found.confidence, corners: corners) else { return nil }
-        return straighten(upright, corners: corners)
     }
 
     /// Cuts out the area inside `corners` and flattens it into a rectangle.

@@ -135,6 +135,60 @@ final class ReceiptCropTests: XCTestCase {
         }
     }
 
+    /// The slip's real corners in `photoOfAReceipt`, as Vision would report them.
+    private var slipCorners: ReceiptCrop.Corners {
+        func corner(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            let turned = CGPoint(x: 600 + x * cos(0.12) - y * sin(0.12), y: 800 + x * sin(0.12) + y * cos(0.12))
+            // Vision measures from the bottom left, as a fraction of the photo.
+            return CGPoint(x: turned.x / 1200, y: 1 - turned.y / 1600)
+        }
+        return ReceiptCrop.Corners(
+            topLeft: corner(-230, -520), topRight: corner(230, -520),
+            bottomRight: corner(230, 520), bottomLeft: corner(-230, 520)
+        )
+    }
+
+    /// 0 for black, 1 for white, at a point counted from the top left of the image.
+    private func brightness(of image: UIImage, x: CGFloat, y: CGFloat) throws -> CGFloat {
+        let cgImage = try XCTUnwrap(image.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        try pixel.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(
+                data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            let fromBottom = CGFloat(cgImage.height - 1) - y.rounded()
+            context.draw(cgImage, in: CGRect(x: -x.rounded(), y: -fromBottom, width: CGFloat(cgImage.width), height: CGFloat(cgImage.height)))
+        }
+        return (CGFloat(pixel[0]) + CGFloat(pixel[1]) + CGFloat(pixel[2])) / (3 * 255)
+    }
+
+    private func keep(_ image: UIImage?, as name: String) throws {
+        guard let folder = ProcessInfo.processInfo.environment["SAMPLE_DIR"], !folder.isEmpty else { return }
+        try image?.jpegData(compressionQuality: 0.8)?.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name))
+    }
+
+    /// Given the slip's true corners, the result must be the slip alone, the right way up and not mirrored.
+    func testStraightensTheSlipTheRightWayUp() throws {
+        let photo = photoOfAReceipt()
+        let result = try XCTUnwrap(ReceiptCrop.straighten(try XCTUnwrap(photo.cgImage), corners: slipCorners))
+        try keep(photo, as: "receipt-photo.jpg")
+        try keep(result, as: "receipt-straightened.jpg")
+
+        XCTAssertEqual(result.size.width, 460, accuracy: 12)
+        XCTAssertEqual(result.size.height, 1040, accuracy: 12)
+        let across = result.size.width / 460
+        let down = result.size.height / 1040
+        func shade(_ x: CGFloat, _ y: CGFloat) throws -> CGFloat { try brightness(of: result, x: x * across, y: y * down) }
+
+        // The first printed line runs the full width; the second stops short on the right.
+        XCTAssertLessThan(try shade(400, 55), 0.4, "first line should reach the right-hand side")
+        XCTAssertLessThan(try shade(100, 97), 0.4, "second line should start on the left")
+        XCTAssertGreaterThan(try shade(400, 97), 0.7, "second line should stop short of the right-hand side")
+        XCTAssertGreaterThan(try shade(100, 76), 0.7, "paper between the lines should be white")
+        XCTAssertGreaterThan(try shade(20, 20), 0.7, "the corner should be paper, not table")
+    }
+
     func testMeasuresHowMuchOfThePhotoTheReceiptFills() {
         XCTAssertEqual(corners(left: 0, right: 1, bottom: 0, top: 1).coverage, 1, accuracy: 0.0001)
         XCTAssertEqual(corners(left: 0.25, right: 0.75, bottom: 0.1, top: 0.9).coverage, 0.4, accuracy: 0.0001)
@@ -169,12 +223,20 @@ final class ReceiptCropTests: XCTestCase {
         let result = ReceiptCrop.cropNow(photo)
 
         // Kept by the build, so the crop can be looked at without a phone.
+        try keep(result, as: "receipt-cropped.jpg")
         if let folder = ProcessInfo.processInfo.environment["SAMPLE_DIR"], !folder.isEmpty {
-            let base = URL(fileURLWithPath: folder)
-            try photo.jpegData(compressionQuality: 0.8)?.write(to: base.appendingPathComponent("receipt-photo.jpg"))
-            try result?.jpegData(compressionQuality: 0.8)?.write(to: base.appendingPathComponent("receipt-cropped.jpg"))
-            let outcome = result.map { "cropped to \(Int($0.size.width)) x \(Int($0.size.height)) from 1200 x 1600" } ?? "no receipt found"
-            try Data(outcome.utf8).write(to: base.appendingPathComponent("receipt-crop.txt"))
+            var outcome: String
+            do {
+                if let finding = try ReceiptCrop.find(in: try XCTUnwrap(photo.cgImage)) {
+                    outcome = "Vision found a document: confidence \(finding.confidence), filling \(finding.corners.coverage) of the photo, corners \(finding.corners)"
+                } else {
+                    outcome = "Vision ran and found no document"
+                }
+            } catch {
+                outcome = "Vision could not run: \(error)"
+            }
+            outcome += result.map { "\ncropped to \(Int($0.size.width)) x \(Int($0.size.height)) from 1200 x 1600" } ?? "\nnot cropped"
+            try Data(outcome.utf8).write(to: URL(fileURLWithPath: folder).appendingPathComponent("receipt-crop.txt"))
         }
 
         guard let result else {
