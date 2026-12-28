@@ -103,3 +103,86 @@ final class ClaimFormTests: XCTestCase {
         XCTAssertEqual(ReviewModel.rankByUse(["Lunch", " Supper", "Supper", "", "Breakfast"]), ["Supper", "Lunch", "Breakfast"])
     }
 }
+
+final class ReceiptCropTests: XCTestCase {
+    private func corners(left: CGFloat, right: CGFloat, bottom: CGFloat, top: CGFloat) -> ReceiptCrop.Corners {
+        ReceiptCrop.Corners(
+            topLeft: CGPoint(x: left, y: top),
+            topRight: CGPoint(x: right, y: top),
+            bottomRight: CGPoint(x: right, y: bottom),
+            bottomLeft: CGPoint(x: left, y: bottom)
+        )
+    }
+
+    /// A dark table with a white slip on it, turned a little, with lines of "print".
+    private func photoOfAReceipt() -> UIImage {
+        let size = CGSize(width: 1200, height: 1600)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(red: 0.20, green: 0.16, blue: 0.13, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let cg = context.cgContext
+            cg.translateBy(x: 600, y: 800)
+            cg.rotate(by: 0.12)
+            UIColor(white: 0.97, alpha: 1).setFill()
+            cg.fill(CGRect(x: -230, y: -520, width: 460, height: 1040))
+            UIColor(white: 0.15, alpha: 1).setFill()
+            for row in 0..<22 {
+                cg.fill(CGRect(x: -190, y: -470 + CGFloat(row) * 42, width: CGFloat(380 - (row % 4) * 60), height: 10))
+            }
+        }
+    }
+
+    func testMeasuresHowMuchOfThePhotoTheReceiptFills() {
+        XCTAssertEqual(corners(left: 0, right: 1, bottom: 0, top: 1).coverage, 1, accuracy: 0.0001)
+        XCTAssertEqual(corners(left: 0.25, right: 0.75, bottom: 0.1, top: 0.9).coverage, 0.4, accuracy: 0.0001)
+        // The order the corners are walked in doesn't matter.
+        let flipped = ReceiptCrop.Corners(
+            topLeft: CGPoint(x: 0.25, y: 0.1), topRight: CGPoint(x: 0.75, y: 0.1),
+            bottomRight: CGPoint(x: 0.75, y: 0.9), bottomLeft: CGPoint(x: 0.25, y: 0.9)
+        )
+        XCTAssertEqual(flipped.coverage, 0.4, accuracy: 0.0001)
+    }
+
+    func testOnlyCropsWhenTheReceiptIsClearAndBigEnough() {
+        let receipt = corners(left: 0.25, right: 0.75, bottom: 0.1, top: 0.9)
+        XCTAssertTrue(ReceiptCrop.shouldCrop(confidence: 0.95, corners: receipt))
+        XCTAssertFalse(ReceiptCrop.shouldCrop(confidence: 0.3, corners: receipt))
+        let speck = corners(left: 0.4, right: 0.5, bottom: 0.4, top: 0.5)
+        XCTAssertFalse(ReceiptCrop.shouldCrop(confidence: 0.95, corners: speck))
+    }
+
+    func testStraighteningCutsOutTheChosenArea() throws {
+        let photo = try XCTUnwrap(photoOfAReceipt().cgImage)
+        let area = corners(left: 0.25, right: 0.75, bottom: 0.25, top: 0.75)
+        let result = try XCTUnwrap(ReceiptCrop.straighten(photo, corners: area))
+        XCTAssertEqual(result.size.width, 600, accuracy: 4)
+        XCTAssertEqual(result.size.height, 800, accuracy: 4)
+    }
+
+    /// The real thing: Vision has to find the slip in a made-up photo. Some simulators can't run
+    /// Vision's document model, and then this is skipped rather than failed.
+    func testFindsAndCropsTheReceiptInAPhoto() throws {
+        let photo = photoOfAReceipt()
+        let result = ReceiptCrop.cropNow(photo)
+
+        // Kept by the build, so the crop can be looked at without a phone.
+        if let folder = ProcessInfo.processInfo.environment["SAMPLE_DIR"], !folder.isEmpty {
+            let base = URL(fileURLWithPath: folder)
+            try photo.jpegData(compressionQuality: 0.8)?.write(to: base.appendingPathComponent("receipt-photo.jpg"))
+            try result?.jpegData(compressionQuality: 0.8)?.write(to: base.appendingPathComponent("receipt-cropped.jpg"))
+            let outcome = result.map { "cropped to \(Int($0.size.width)) x \(Int($0.size.height)) from 1200 x 1600" } ?? "no receipt found"
+            try Data(outcome.utf8).write(to: base.appendingPathComponent("receipt-crop.txt"))
+        }
+
+        guard let result else {
+            throw XCTSkip("Vision found no receipt in the made-up photo on this simulator")
+        }
+        // The slip is 460 by 1040 in a 1200 by 1600 photo.
+        XCTAssertEqual(result.size.width, 460, accuracy: 70)
+        XCTAssertEqual(result.size.height, 1040, accuracy: 110)
+        XCTAssertLessThan(result.size.width / result.size.height, 0.6)
+    }
+}

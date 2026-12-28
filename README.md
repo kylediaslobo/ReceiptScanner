@@ -70,7 +70,7 @@ It doesn't read receipts with AI. You take the photo and type in the date and am
 | Part | What it uses |
 |---|---|
 | Screens | SwiftUI, iOS 17 or later, iPhone only |
-| Scanning | The system camera, which takes a photo only when you press the shutter. (The document scanner was dropped: it took photos by itself whenever it saw a screen or anything rectangular.) The simulator has no camera, so it picks from the photo library instead. |
+| Scanning | The system camera, which takes a photo only when you press the shutter. `ios/ReceiptScanner/Camera/ReceiptCrop.swift` then finds the receipt in the photo (Vision), cuts it out and straightens it; the review screen can switch back to the whole photo. (The document scanner was dropped: it took photos by itself whenever it saw a screen or anything rectangular.) The simulator has no camera, so it picks from the photo library instead. |
 | Supabase | Plain `URLSession` calls in `ios/ReceiptScanner/Data/Supabase.swift`; the sign-in is kept in the Keychain |
 | Excel export | `ios/ReceiptScanner/Export/` is a port of the Android writer, shared through the iOS share sheet |
 | Colours and type | The dark "Till" scheme, all in `ios/ReceiptScanner/Theme/Theme.swift`; no other file names a colour |

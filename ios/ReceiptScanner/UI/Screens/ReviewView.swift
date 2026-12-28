@@ -15,9 +15,15 @@ final class ReviewModel: ObservableObject {
     @Published private(set) var suggestions = Suggestions()
 
     let isEdit: Bool
-    /// The photo just taken. It's uploaded when the receipt is saved.
-    let localPhoto: UIImage?
+    /// The photo just taken, as it is shown and as it will be uploaded when the receipt is saved:
+    /// cropped to the receipt once one has been found, unless the whole photo was asked for.
+    @Published private(set) var localPhoto: UIImage?
+    /// True while `localPhoto` is the cropped version.
+    @Published private(set) var cropped = false
 
+    /// The photo exactly as it was taken.
+    private let originalPhoto: UIImage?
+    private var croppedPhoto: UIImage?
     private let receiptID: String?
     private let api: Supabase
     private var started = false
@@ -33,10 +39,11 @@ final class ReviewModel: ObservableObject {
         case .stored(let stored): path = stored
         case .edit(let receipt): id = receipt
         }
-        localPhoto = photo
+        originalPhoto = photo
         receiptID = id
         isEdit = id != nil
         self.api = api
+        localPhoto = photo
         if id != nil {
             // Show progress from the first frame instead of flashing an empty form.
             working = "Loading receipt…"
@@ -48,12 +55,34 @@ final class ReviewModel: ObservableObject {
 
     var canSave: Bool { working == nil && loadError == nil && !saving }
 
+    /// Whether there is a cropped version to switch to or from. Not once the photo has been uploaded.
+    var canToggleCrop: Bool { croppedPhoto != nil && draft.imagePath == nil && !saving }
+
     func start() async {
         guard !started else { return }
         started = true
         async let pastValues: Void = loadSuggestions()
+        async let crop: Void = cropPhoto()
         await load()
         await pastValues
+        await crop
+    }
+
+    /// Looks for the receipt in the new photo and, if it's found, shows it cut out and straightened.
+    private func cropPhoto() async {
+        guard let originalPhoto, let result = await ReceiptCrop.cropped(originalPhoto) else { return }
+        // If Save was pressed in the meantime, the whole photo has gone up; leave it at that.
+        guard draft.imagePath == nil, !saving else { return }
+        croppedPhoto = result
+        localPhoto = result
+        cropped = true
+    }
+
+    /// Switches between the cropped receipt and the whole photo, for when the crop got it wrong.
+    func toggleCrop() {
+        guard canToggleCrop else { return }
+        cropped.toggle()
+        localPhoto = cropped ? croppedPhoto : originalPhoto
     }
 
     /// Loads the saved receipt when editing. A new receipt has nothing to load.
@@ -227,6 +256,14 @@ struct ReviewView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if let photoSource {
                         photoPreview(photoSource)
+                    }
+                    if model.canToggleCrop {
+                        Button(model.cropped ? "Use the whole photo" : "Crop to the receipt") {
+                            model.toggleCrop()
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                     PaperReceipt(draft: draft, editable: true, suggestions: model.suggestions)
                     Text(
