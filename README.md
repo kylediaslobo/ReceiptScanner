@@ -114,7 +114,25 @@ cd ios && xcodegen generate && open ReceiptScanner.xcodeproj
 
 `make-config.sh` copies `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `local.properties` into `ios/Config.xcconfig`, which is git-ignored.
 
-Still to do before the App Store: a way for new people to get an account, a privacy policy page, and a signed upload to TestFlight.
+### TestFlight
+
+The `iOS TestFlight` workflow signs the app and uploads it to App Store Connect. It runs when a tag starting with `ios-v` is pushed. Signing is automatic, so there are no certificate files to keep. One-time setup:
+
+1. In the Apple Developer site, under **Certificates, Identifiers & Profiles > Identifiers**, register the App ID `com.kyled.receiptscanner`. It can't be changed after the first upload.
+2. In App Store Connect, under **Apps**, add a new iOS app named SlipHappens with that bundle ID.
+3. In App Store Connect, under **Users and Access > Integrations > App Store Connect API**, create a team key with the Admin role and download the `AuthKey_XXXXXXXXXX.p8` file. It can only be downloaded once.
+4. Put that file in `~/.sliphappens-appstore/`, and in the same folder make `appstore.properties` with `ASC_ISSUER_ID=` (shown above the list of keys) and `APPLE_TEAM_ID=` (under Membership details on the Apple Developer site).
+5. Fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `local.properties`, then run `bash scripts/set-github-secrets.sh`.
+
+Then push a tag to upload a build:
+
+```bash
+git tag ios-v1.0.0-1 && git push origin ios-v1.0.0-1
+```
+
+The build number is the workflow's run number, so each upload gets a higher one without editing anything.
+
+Still to do before the public App Store: a way for new people to get an account, and a privacy policy page.
 
 ## Excel layout
 `app/src/main/java/com/kyled/receiptscanner/export/ReceiptExport.kt` copies the "dsb with formulae" sheet of the claims template:
