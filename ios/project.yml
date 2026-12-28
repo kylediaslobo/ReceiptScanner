@@ -17,8 +17,6 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
-    # iPhone only for now.
-    TARGETED_DEVICE_FAMILY: "1"
 
 targets:
   ReceiptScanner:
@@ -48,6 +46,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.kyled.sliphappens
         PRODUCT_NAME: ReceiptScanner
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # iPhone only for now. This has to be set on the target: XcodeGen gives every iOS target
+        # "1,2" (iPhone and iPad), which overrides a project-wide value, and Apple refuses a
+        # portrait-only app that claims iPad support.
+        TARGETED_DEVICE_FAMILY: "1"
 
   ReceiptScannerTests:
     type: bundle.unit-test
