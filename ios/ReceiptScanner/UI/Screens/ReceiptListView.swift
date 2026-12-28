@@ -75,7 +75,7 @@ struct ReceiptListView: View {
             .task(id: app.dataVersion) { await model.refresh(api: app.api) }
             .onAppear(perform: askForNameOnce)
             .fullScreenCover(isPresented: $showScanner, onDismiss: reviewScannedImage) {
-                DocumentScanner { image in
+                ReceiptCamera { image in
                     scannedImage = image
                     showScanner = false
                 }
@@ -192,15 +192,15 @@ struct ReceiptListView: View {
     }
 
     private func scan() {
-        // The simulator has no document camera, so it picks from the photo library instead.
-        if DocumentScanner.isSupported {
+        // The simulator has no camera, so it picks from the photo library instead.
+        if ReceiptCamera.isSupported {
             showScanner = true
         } else {
             showPhotoPicker = true
         }
     }
 
-    /// Runs once the scanner has closed; opening the review screen any earlier would be dropped.
+    /// Runs once the camera has closed; opening the review screen any earlier would be dropped.
     private func reviewScannedImage() {
         guard let image = scannedImage else { return }
         scannedImage = nil

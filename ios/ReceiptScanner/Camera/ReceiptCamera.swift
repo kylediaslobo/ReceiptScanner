@@ -1,11 +1,13 @@
 import SwiftUI
 import UIKit
-import VisionKit
 
-/// The system document camera: it finds the receipt's edges, crops and straightens it.
-/// Hands back the first scanned page, or nil if the scan was cancelled or failed.
-struct DocumentScanner: UIViewControllerRepresentable {
-    static var isSupported: Bool { VNDocumentCameraViewController.isSupported }
+/// The system camera. It takes a photo only when the shutter is pressed, then offers Retake or
+/// Use Photo. The document scanner it replaced took photos on its own whenever it saw anything
+/// rectangular, such as a laptop screen, and that can't be switched off from an app.
+/// Hands back the photo, or nil if the camera was cancelled.
+struct ReceiptCamera: UIViewControllerRepresentable {
+    /// False on the simulator, which has no camera.
+    static var isSupported: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
     let onFinish: (UIImage?) -> Void
 
@@ -13,30 +15,32 @@ struct DocumentScanner: UIViewControllerRepresentable {
         Coordinator(onFinish: onFinish)
     }
 
-    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
-        let controller = VNDocumentCameraViewController()
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let controller = UIImagePickerController()
+        controller.sourceType = .camera
+        controller.cameraCaptureMode = .photo
+        controller.allowsEditing = false
         controller.delegate = context.coordinator
         return controller
     }
 
-    func updateUIViewController(_ controller: VNDocumentCameraViewController, context: Context) {}
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
 
-    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         private let onFinish: (UIImage?) -> Void
 
         init(onFinish: @escaping (UIImage?) -> Void) {
             self.onFinish = onFinish
         }
 
-        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-            onFinish(scan.pageCount > 0 ? scan.imageOfPage(at: 0) : nil)
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            onFinish(info[.originalImage] as? UIImage)
         }
 
-        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
-            onFinish(nil)
-        }
-
-        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             onFinish(nil)
         }
     }
