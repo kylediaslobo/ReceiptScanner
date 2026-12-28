@@ -57,6 +57,11 @@ max_client_conn = 100
 # [db.vault]
 # secret_key = "env(SECRET_VALUE)"
 
+# The address the nightly photo clean-up calls. Not a secret; scripts/setup-supabase.sh sets the
+# variable, and `db push` stores it in Vault under this name.
+[db.vault]
+project_url = "env(SUPABASE_PROJECT_URL)"
+
 [db.migrations]
 # If disabled, migrations will be skipped during a db push or reset.
 enabled = true
@@ -180,7 +185,7 @@ enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-minimum_password_length = 6
+minimum_password_length = 8
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
 password_requirements = ""
@@ -205,7 +210,8 @@ anonymous_users = 30
 # Number of sessions that can be refreshed in a 5 minute interval per IP address.
 token_refresh = 150
 # Number of sign up and sign-in requests that can be made in a 5 minute interval per IP address (excludes anonymous users).
-sign_in_sign_ups = 30
+# SlipHappens: lowered from 30. This is the limit on sign-in and account creation attempts.
+sign_in_sign_ups = 10
 # Number of OTP / Magic link verifications that can be made in a 5 minute interval per IP address.
 token_verifications = 30
 # Number of Web3 logins that can be made in a 5 minute interval per IP address.
@@ -415,9 +421,14 @@ enabled = true
 # and column/key alignment. Set to "null" to emit raw, unformatted SQL.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}"
 
+# Only the paused Android app uses this one. scripts/setup-supabase.sh doesn't deploy it: with
+# sign-ups open, any account could call it and spend the Anthropic key.
 [functions.extract-receipt]
 verify_jwt = true
 
-# Called by pg_cron, not by users. It checks the x-cleanup-secret header itself.
+[functions.delete-account]
+verify_jwt = true
+
+# Called by pg_cron, not by users. It checks the x-cleanup-secret header itself, against Vault.
 [functions.cleanup-images]
 verify_jwt = false

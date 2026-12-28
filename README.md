@@ -21,45 +21,30 @@ Lost a scan? Open **⋮ → Recent photos** and tap a photo to read it again. Yo
 ## One-time setup
 
 ### 1. Supabase project
-1. Create a free project at supabase.com.
-2. **Authentication → Users → Add user**: create your own account.
-3. **Authentication → Sign In / Providers**: turn off **Allow new users to sign up**. Anyone with the APK has your anon key, so this stops strangers from signing up.
-4. Copy `local.properties.example` to `local.properties` and fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY` from **Project Settings → API**.
-
-### 2. Database, functions and secrets
-Run these from the repo root. `login` and `link` ask you questions in the terminal.
+1. Create a free project at supabase.com. You choose its database password; keep it somewhere safe.
+2. From the repo root, run the setup script with the project's ref, the 20 letters in its dashboard address (`https://supabase.com/dashboard/project/<project ref>`):
 
 ```bash
-npx supabase@2.122.0 login
+bash scripts/setup-supabase.sh YOUR-PROJECT-REF
 ```
 
-```bash
-npx supabase@2.122.0 link --project-ref YOUR-PROJECT-REF
-```
+The script signs the Supabase CLI in through your browser, creates the tables, the photo bucket and the nightly clean-up jobs, pushes the settings in `supabase/config.toml`, deploys the `cleanup-images` and `delete-account` functions, and writes the project's address and public key into `local.properties`. When it shows the settings it is about to change, say `y` to the auth ones.
 
-```bash
-npx supabase@2.122.0 db push
-```
+### 2. How the project is set up
 
-1. Copy `supabase/functions/.env.example` to `supabase/functions/.env`.
-2. Fill in your Anthropic API key and a long random `CLEANUP_SECRET`.
-3. Upload the secrets and deploy both functions:
+| Rule | Where it lives |
+|---|---|
+| Anyone can create an account with an email and a password of 8 or more characters | `[auth]` in `supabase/config.toml` |
+| One account per email | Supabase Auth refuses a second account with the same email |
+| At most 10 sign-in or sign-up attempts per IP address every 5 minutes | `[auth.rate_limit]` in `supabase/config.toml` |
+| Receipt photos are deleted after a month | The `cleanup-images` function, run nightly by `pg_cron` |
+| Receipt details are deleted a year after they were saved | A nightly SQL job, in the `accounts_and_retention` migration |
+| A person only sees their own receipts and photos | Row level security, in the `init` migration |
 
-```bash
-npx supabase@2.122.0 secrets set --env-file supabase/functions/.env
-```
+Email confirmation is off. Supabase's built-in email only delivers to members of the project's own team, so confirming new accounts and resetting passwords both need a custom email sender (SMTP) added first.
 
-```bash
-npx supabase@2.122.0 functions deploy
-```
-
-### 3. Image cleanup schedule
-The nightly job reads two values from Supabase Vault. In the dashboard **SQL Editor**, run the following once. Use your own URL and the same `CLEANUP_SECRET` as in `.env`:
-
-```sql
-select vault.create_secret('https://YOUR-PROJECT-REF.supabase.co', 'project_url');
-select vault.create_secret('YOUR-CLEANUP-SECRET', 'cleanup_secret');
-```
+### 3. The Android app is paused
+The Android app reads receipts with the `extract-receipt` function, which the setup script doesn't deploy. With sign-ups open, any account could call it and spend the Anthropic key. To bring it back it needs its own limit per account first.
 
 ### 4. GitHub build secrets
 The APK signing key lives in `~/.receipt-scanner-signing/`, outside the repo. **Back up that folder.** Every update has to be signed with the same key, or Android won't install it over the existing app.
@@ -122,7 +107,7 @@ The `iOS TestFlight` workflow signs the app and uploads it to App Store Connect.
 2. In App Store Connect, under **Apps**, add a new iOS app named SlipHappens with that bundle ID.
 3. In App Store Connect, under **Users and Access > Integrations > App Store Connect API**, create a team key with the Admin role and download the `AuthKey_XXXXXXXXXX.p8` file. It can only be downloaded once.
 4. Put that file in `~/.sliphappens-appstore/`, and in the same folder make `appstore.properties` with `ASC_ISSUER_ID=` (shown above the list of keys) and `APPLE_TEAM_ID=` (under Membership details on the Apple Developer site).
-5. Fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `local.properties`, then run `bash scripts/set-github-secrets.sh`.
+5. Run `bash scripts/set-github-secrets.sh`. It also uploads the Supabase address and public key that the setup script put in `local.properties`.
 
 Then push a tag to upload a build:
 
@@ -132,7 +117,7 @@ git tag ios-v1.0.0-1 && git push origin ios-v1.0.0-1
 
 The build number is the workflow's run number, so each upload gets a higher one without editing anything.
 
-The app has a create-account screen, but the server side of accounts isn't built yet: opening sign-ups, rate limits on sign-in and account creation, deleting receipts after a year and photos after a month, and password reset. A privacy policy page is also still to do.
+Still to do before the public App Store: an email sender, so new accounts can be confirmed and passwords reset, and a privacy policy page.
 
 ## Excel layout
 `app/src/main/java/com/kyled/receiptscanner/export/ReceiptExport.kt` copies the "dsb with formulae" sheet of the claims template:
