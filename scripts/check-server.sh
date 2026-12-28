@@ -1,55 +1,63 @@
 #!/usr/bin/env bash
-# Checks whether a Linux server has room to self-host this app's backend (Supabase in Docker)
-# next to whatever it already runs.
+# Checks whether a Linux server can host the SlipHappens backend next to what it already runs:
+# a small API service, the PostgreSQL that is already on the server, and a folder of receipt photos.
 #
-# You only need this if you move the backend off Supabase's hosted free tier. The iPhone and Android
-# apps run on the phone, and the hosted backend needs no server of yours at all.
+# Copy this file to the server and run:   bash check-server.sh
+# To check the disk where photos would live, give its folder:   bash check-server.sh /srv
 #
-# Copy this file to the server and run:  bash check-server.sh
-# It only reads; it changes nothing and doesn't need sudo.
+# It only reads. It changes nothing, needs no sudo, asks for no passwords and contacts no other
+# machine. Paste the whole output back and it says what is needed.
 #
-# Thresholds are Supabase's own self-hosting figures: 4 GB RAM, 2 cores and 40 GB of SSD as the
-# minimum, 8 GB, 4 cores and 80 GB recommended. Because the server is shared, the script measures
-# what is FREE right now, not what is installed.
+# What the backend needs is small: about 150 MB of memory for the API, a few megabytes of database
+# per person, and roughly 16 MB of photos per person (40 receipts a month, kept one month).
 set -u
 
-MIN_RAM_MB=4096;  GOOD_RAM_MB=8192
-MIN_DISK_GB=40;   GOOD_DISK_GB=80
-MIN_CORES=2;      GOOD_CORES=4
-PORTS="8000 8443 5432 6543"   # API gateway (http, https), Postgres, connection pooler
+PHOTO_DIR="${1:-/var}"
+
+MIN_RAM_MB=256;  GOOD_RAM_MB=1024
+MIN_DISK_GB=5;   GOOD_DISK_GB=20
+MIN_CORES=1;     GOOD_CORES=2
+MIN_PG_MAJOR=13                 # the first version with built-in random ids
+PHOTO_MB_PER_PERSON=16          # 40 receipts a month at about 400 KB each, kept one month
+RESERVE_GB=5                    # left free for the system and the database
 
 fails=0
 warns=0
 pass() { printf '  OK    %s\n' "$1"; }
-warn() { printf '  TIGHT %s\n' "$1"; warns=$((warns + 1)); }
+warn() { printf '  CHECK %s\n' "$1"; warns=$((warns + 1)); }
 fail() { printf '  FAIL  %s\n' "$1"; fails=$((fails + 1)); }
 note() { printf '        %s\n' "$1"; }
 have() { command -v "$1" >/dev/null 2>&1; }
+running() { pgrep -x "$1" >/dev/null 2>&1; }
 
-# Grades a measured value against the minimum and the recommended figure.
-grade() { # label value unit minimum recommended
-  if [ "$2" -ge "$5" ]; then pass "$1: $2 $3 (recommended is $5)"
-  elif [ "$2" -ge "$4" ]; then warn "$1: $2 $3 (meets the minimum of $4, below the recommended $5)"
+# Grades a measured value against the minimum and the comfortable figure.
+grade() { # label value unit minimum comfortable
+  if [ "$2" -ge "$5" ]; then pass "$1: $2 $3 (comfortable is $5)"
+  elif [ "$2" -ge "$4" ]; then warn "$1: $2 $3 (enough to run, below the comfortable $5)"
   else fail "$1: $2 $3 (minimum is $4)"
   fi
 }
 
-echo "Server check for self-hosting the Receipt Scanner backend"
-echo "Host: $(hostname 2>/dev/null || echo unknown)   $(uname -srm 2>/dev/null)"
+echo "Server check for hosting the SlipHappens backend"
+os=""
+[ -r /etc/os-release ] && os=$(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-}")
+echo "System: ${os:-unknown}   $(uname -srm 2>/dev/null)"
 [ "$(uname -s 2>/dev/null)" = "Linux" ] || echo "Note: this isn't Linux, so some figures may be missing."
+have uptime && echo "Uptime:$(uptime 2>/dev/null | sed 's/,  *[0-9]* user.*//')"
 echo
 
 echo "Processor"
 cores=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 0)
 grade "Cores" "$cores" "cores" "$MIN_CORES" "$GOOD_CORES"
 if [ -r /proc/loadavg ] && [ "$cores" -gt 0 ]; then
-  load=$(cut -d' ' -f1 /proc/loadavg)
-  # Load above the core count means the other projects already keep every core busy.
-  busy=$(awk -v l="$load" -v c="$cores" 'BEGIN { print (l > c) ? 2 : (l > c * 0.7) ? 1 : 0 }')
+  load=$(cut -d' ' -f1-3 /proc/loadavg)
+  load15=$(cut -d' ' -f3 /proc/loadavg)
+  # The 15-minute figure shows the usual workload, not a momentary spike.
+  busy=$(awk -v l="$load15" -v c="$cores" 'BEGIN { print (l > c) ? 2 : (l > c * 0.7) ? 1 : 0 }')
   case "$busy" in
-    2) fail "Load: $load over the last minute on $cores cores, so the processor is already overloaded" ;;
-    1) warn "Load: $load over the last minute on $cores cores, so the processor is already busy" ;;
-    *) pass "Load: $load over the last minute on $cores cores" ;;
+    2) fail "Load: $load (1, 5 and 15 minutes) on $cores cores: the processor is already overloaded" ;;
+    1) warn "Load: $load (1, 5 and 15 minutes) on $cores cores: the processor is already busy" ;;
+    *) pass "Load: $load (1, 5 and 15 minutes) on $cores cores" ;;
   esac
 fi
 echo
@@ -60,11 +68,18 @@ if [ -r /proc/meminfo ]; then
   total_mb=$(( $(mem_kb MemTotal) / 1024 ))
   avail_mb=$(( $(mem_kb MemAvailable) / 1024 ))
   [ "$avail_mb" -gt 0 ] || avail_mb=$(( $(mem_kb MemFree) / 1024 ))
-  swap_mb=$(( $(mem_kb SwapFree) / 1024 ))
+  swap_total_mb=$(( $(mem_kb SwapTotal) / 1024 ))
+  swap_free_mb=$(( $(mem_kb SwapFree) / 1024 ))
   note "Installed: $total_mb MB. In use by what already runs: $(( total_mb - avail_mb )) MB."
   grade "Free memory" "$avail_mb" "MB" "$MIN_RAM_MB" "$GOOD_RAM_MB"
-  if [ "$swap_mb" -gt 0 ]; then note "Free swap: $swap_mb MB (a safety net, not a substitute for memory)"
-  else note "No free swap, so running out of memory kills a process instead of slowing down"
+  if [ "$swap_total_mb" -gt 0 ]; then
+    note "Swap: $swap_free_mb MB free of $swap_total_mb MB"
+    # Swap in heavy use means the server has already run short of memory.
+    if [ "$swap_free_mb" -lt $(( swap_total_mb / 2 )) ]; then
+      warn "More than half the swap is in use, so memory is already tight at times"
+    fi
+  else
+    note "No swap, so running out of memory stops a process instead of slowing it down"
   fi
 else
   fail "Can't read /proc/meminfo, so memory wasn't checked"
@@ -72,59 +87,108 @@ fi
 echo
 
 echo "Disk"
-docker_root=""
-if have docker; then docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true); fi
-[ -n "$docker_root" ] && [ -d "$docker_root" ] || docker_root="/var/lib/docker"
-[ -d "$docker_root" ] || docker_root="/"
-# Docker keeps images, the database and the receipt photos under its data folder.
-disk_line=$(df -Pk "$docker_root" 2>/dev/null | awk 'NR == 2')
+[ -d "$PHOTO_DIR" ] || PHOTO_DIR="/"
+# Counted from the end of the line, because a filesystem name can contain spaces.
+disk_line=$(df -Pk "$PHOTO_DIR" 2>/dev/null | awk 'NR == 2')
 if [ -n "$disk_line" ]; then
-  # Counted from the end of the line, because a filesystem name can contain spaces.
   free_gb=$(echo "$disk_line" | awk '{ printf "%d", $(NF - 2) / 1024 / 1024 }')
   used_pct=$(echo "$disk_line" | awk '{ print $(NF - 1) }')
-  note "Checked $docker_root (the filesystem is $used_pct full)"
+  note "Checked $PHOTO_DIR (that disk is $used_pct full)"
   grade "Free disk" "$free_gb" "GB" "$MIN_DISK_GB" "$GOOD_DISK_GB"
+  if [ "$free_gb" -gt "$RESERVE_GB" ]; then
+    people=$(( (free_gb - RESERVE_GB) * 1024 / PHOTO_MB_PER_PERSON ))
+    note "Room for the photos of roughly $people people, keeping $RESERVE_GB GB spare"
+    note "(40 receipts a month each, about 400 KB a photo, photos kept one month)"
+  fi
+  inode_pct=$(df -Pi "$PHOTO_DIR" 2>/dev/null | awk 'NR == 2 { print $(NF - 1) }' | tr -d '%')
+  case "$inode_pct" in
+    ''|*[!0-9]*) ;;
+    *) [ "$inode_pct" -ge 90 ] && warn "The disk is nearly out of file slots (inodes $inode_pct% used), which limits how many photos fit" ;;
+  esac
 else
-  fail "Couldn't measure free space on $docker_root"
+  fail "Couldn't measure free space on $PHOTO_DIR"
 fi
 echo
 
-echo "Docker"
-if have docker; then
-  if docker info >/dev/null 2>&1; then
-    pass "Docker is running ($(docker --version 2>/dev/null | cut -d, -f1))"
-    running=$(docker ps -q 2>/dev/null | wc -l | tr -d ' ')
-    note "$running containers running now. Supabase adds about a dozen."
-  else
-    warn "Docker is installed, but this user can't reach it (not running, or needs sudo or the docker group)"
-  fi
-  if docker compose version >/dev/null 2>&1; then pass "Docker Compose is available"
-  else fail "Docker Compose (the 'docker compose' command) is missing"
-  fi
-else
-  fail "Docker isn't installed. Supabase self-hosting runs in Docker."
+echo "PostgreSQL"
+pg_found=0
+if have psql; then
+  pg_found=1
+  version=$(psql --version 2>/dev/null | sed 's/[^0-9]*\([0-9][0-9.]*\).*/\1/')
+  major=${version%%.*}
+  case "$major" in
+    ''|*[!0-9]*) note "psql is installed, but its version couldn't be read" ;;
+    *)
+      if [ "$major" -ge "$MIN_PG_MAJOR" ]; then pass "psql client version $version"
+      else warn "psql client version $version: the backend wants PostgreSQL $MIN_PG_MAJOR or newer"
+      fi ;;
+  esac
 fi
+if have pg_lsclusters; then
+  clusters=$(pg_lsclusters --no-header 2>/dev/null | awk '{ print "version " $1 ", cluster " $2 ", port " $3 ", " $4 }')
+  [ -n "$clusters" ] && { pg_found=1; echo "$clusters" | while IFS= read -r line; do note "Cluster: $line"; done; }
+fi
+if running postgres || running postmaster; then
+  pg_found=1
+  pass "A PostgreSQL server process is running on this machine"
+elif have docker && docker ps --format '{{.Image}}' 2>/dev/null | grep -qi postgres; then
+  pg_found=1
+  pass "PostgreSQL is running in Docker: $(docker ps --format '{{.Image}} ({{.Names}})' 2>/dev/null | grep -i postgres | head -n 3 | tr '\n' ' ')"
+else
+  warn "No PostgreSQL server process was found here (it may be on another machine, or hidden from this user)"
+fi
+if have pg_isready; then
+  if pg_isready -q 2>/dev/null; then pass "PostgreSQL is accepting connections on the default port"
+  else warn "PostgreSQL isn't answering on the default local port (it may use another port or address)"
+  fi
+fi
+[ "$pg_found" -eq 1 ] || fail "No sign of PostgreSQL at all. The backend needs a database to connect to."
+note "The backend would get its own database and its own login, separate from your other projects."
 echo
 
-echo "Ports"
+echo "Web access"
 if have ss; then listening=$(ss -ltnH 2>/dev/null | awk '{ print $4 }')
 elif have netstat; then listening=$(netstat -ltn 2>/dev/null | awk 'NR > 2 { print $4 }')
 else listening=""
 fi
-if [ -z "$listening" ]; then
-  note "Couldn't list the ports in use (needs ss or netstat), so ports weren't checked"
-else
-  for port in $PORTS; do
-    if echo "$listening" | grep -Eq "[:.]$port\$"; then
-      warn "Port $port is already in use. Supabase can be moved to another port in its .env file."
-    else
-      pass "Port $port is free"
+proxies=""
+for name in nginx caddy apache2 httpd traefik haproxy; do
+  if running "$name" || have "$name"; then proxies="$proxies $name"; fi
+done
+if [ -n "$proxies" ]; then pass "Web server found:$proxies. The API can sit behind it."
+else note "No web server (nginx, Caddy, Apache) found. One would be added to serve HTTPS."
+fi
+if [ -n "$listening" ]; then
+  for port in 80 443; do
+    if echo "$listening" | grep -Eq "[:.]$port\$"; then note "Port $port is in use, so something already serves the web here"
+    else note "Port $port is free"
     fi
   done
+else
+  note "Couldn't list the ports in use (needs ss or netstat)"
 fi
+if have certbot || [ -d /etc/letsencrypt/live ] || running caddy; then pass "HTTPS certificates are already managed here"
+else note "No certificate tool found. An iPhone app only talks to HTTPS, so one would be set up."
+fi
+note "Not checked here: the server needs a domain name pointing at it, reachable from the internet."
 echo
 
-top_users=$(ps -eo rss=,comm= --sort=-rss 2>/dev/null | head -n 5 | awk '{ printf "        %6d MB  %s\n", $1 / 1024, $2 }')
+echo "What the API could run on"
+found_runtime=0
+if have docker && docker info >/dev/null 2>&1; then
+  found_runtime=1
+  pass "Docker is running ($(docker --version 2>/dev/null | cut -d, -f1)), $(docker ps -q 2>/dev/null | wc -l | tr -d ' ') containers up"
+  docker compose version >/dev/null 2>&1 && note "Docker Compose is available"
+elif have docker; then
+  note "Docker is installed, but this user can't reach it (needs sudo or the docker group)"
+fi
+if have node; then found_runtime=1; pass "Node.js $(node --version 2>/dev/null)"; fi
+if have python3; then note "Python $(python3 --version 2>/dev/null | cut -d' ' -f2)"; fi
+if have systemctl; then note "systemd is available, so the API can run as a service that restarts itself"; fi
+[ "$found_runtime" -eq 1 ] || note "Neither Docker nor Node.js found. One of them would need installing."
+echo
+
+top_users=$(ps -eo rss=,comm= --sort=-rss 2>/dev/null | head -n 8 | awk '{ printf "        %6d MB  %s\n", $1 / 1024, $2 }')
 if [ -n "$top_users" ]; then
   echo "Biggest memory users right now"
   echo "$top_users"
@@ -133,12 +197,12 @@ fi
 
 echo "Result"
 if [ "$fails" -gt 0 ]; then
-  echo "  Not enough room: $fails check(s) failed, $warns tight. Stay on hosted Supabase or free up resources."
+  echo "  Not ready: $fails check(s) failed and $warns need a look."
   exit 1
 elif [ "$warns" -gt 0 ]; then
-  echo "  It would fit, but $warns check(s) are tight. Expect slowdowns when your other projects are busy."
+  echo "  It would fit, with $warns thing(s) to look at first."
   exit 0
 else
-  echo "  Enough room to self-host next to what already runs."
+  echo "  Enough room to host the backend next to what already runs."
   exit 0
 fi

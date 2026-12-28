@@ -25,6 +25,8 @@ struct HTTPError: Error {
     }
 
     var userMessage: String {
+        // 429 is a rate limit, mostly on sign-in and account creation attempts.
+        if status == 429 { return "Too many attempts. Wait a few minutes, then try again." }
         if let serverMessage { return serverMessage }
         return "The server said no (\(status)). Try again."
     }
@@ -65,6 +67,16 @@ actor Supabase {
         let body = try JSONSerialization.data(withJSONObject: ["email": email, "password": password])
         let request = makeRequest("POST", "auth/v1/token", query: [URLQueryItem(name: "grant_type", value: "password")], body: body)
         return try store(try await send(request))
+    }
+
+    /// Creates an account. Returns the session when the server signs the new user in straight
+    /// away, or nil when they have to confirm their email first.
+    func signUp(email: String, password: String) async throws -> Session? {
+        let body = try JSONSerialization.data(withJSONObject: ["email": email, "password": password])
+        let answer = try await send(makeRequest("POST", "auth/v1/signup", body: body))
+        let object = try? JSONSerialization.jsonObject(with: answer) as? [String: Any]
+        guard object?["access_token"] != nil else { return nil }
+        return try store(answer)
     }
 
     func signOut() async {
@@ -206,7 +218,7 @@ actor Supabase {
         try await authed(makeRequest("GET", "storage/v1/object/\(Self.bucket)/\(path)"))
     }
 
-    /// The signed-in user's 15 newest photos, for the "Recent photos" recovery screen.
+    /// The signed-in user's newest photos, for the "Recent photos" recovery screen.
     func recentImages() async throws -> [StoredImage] {
         let request = makeRequest("POST", "rest/v1/rpc/list_recent_receipt_images", body: Data("{}".utf8))
         return try decode(try await authed(request))

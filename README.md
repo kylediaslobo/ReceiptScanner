@@ -118,7 +118,7 @@ cd ios && xcodegen generate && open ReceiptScanner.xcodeproj
 
 The `iOS TestFlight` workflow signs the app and uploads it to App Store Connect. It runs when a tag starting with `ios-v` is pushed. Signing is automatic, so there are no certificate files to keep. One-time setup:
 
-1. In the Apple Developer site, under **Certificates, Identifiers & Profiles > Identifiers**, register the App ID `com.kyled.receiptscanner`. It can't be changed after the first upload.
+1. In the Apple Developer site, under **Certificates, Identifiers & Profiles > Identifiers**, register the App ID `com.kyled.sliphappens`. It can't be changed after the first upload.
 2. In App Store Connect, under **Apps**, add a new iOS app named SlipHappens with that bundle ID.
 3. In App Store Connect, under **Users and Access > Integrations > App Store Connect API**, create a team key with the Admin role and download the `AuthKey_XXXXXXXXXX.p8` file. It can only be downloaded once.
 4. Put that file in `~/.sliphappens-appstore/`, and in the same folder make `appstore.properties` with `ASC_ISSUER_ID=` (shown above the list of keys) and `APPLE_TEAM_ID=` (under Membership details on the Apple Developer site).
@@ -132,7 +132,7 @@ git tag ios-v1.0.0-1 && git push origin ios-v1.0.0-1
 
 The build number is the workflow's run number, so each upload gets a higher one without editing anything.
 
-Still to do before the public App Store: a way for new people to get an account, and a privacy policy page.
+The app has a create-account screen, but the server side of accounts isn't built yet: opening sign-ups, rate limits on sign-in and account creation, deleting receipts after a year and photos after a month, and password reset. A privacy policy page is also still to do.
 
 ## Excel layout
 `app/src/main/java/com/kyled/receiptscanner/export/ReceiptExport.kt` copies the "dsb with formulae" sheet of the claims template:

@@ -78,6 +78,15 @@ final class AppModel: ObservableObject {
         phase = .signedIn
     }
 
+    /// Creates an account. True when the new user is now signed in; false when they have to
+    /// confirm their email first.
+    func signUp(email: String, password: String) async throws -> Bool {
+        guard let session = try await api.signUp(email: email, password: password) else { return false }
+        self.email = session.email
+        phase = .signedIn
+        return true
+    }
+
     func signOut() async {
         await api.signOut()
         sessionEnded()

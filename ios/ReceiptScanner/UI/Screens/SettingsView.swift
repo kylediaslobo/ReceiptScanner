@@ -34,7 +34,7 @@ struct SettingsView: View {
             } header: {
                 Text("Lost a scan?")
             } footer: {
-                Text("Your 15 newest photos are kept for 2 weeks. Tap one to fill in its receipt again.")
+                Text("Photos are kept for a month. Tap one to fill in its receipt again.")
             }
             .listRowBackground(Theme.surface)
 
@@ -50,7 +50,7 @@ struct SettingsView: View {
                 Text("Account")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Deleting your account removes your receipts and photos for good.")
+                    Text("Receipts are kept for a year and photos for a month, then deleted. Deleting your account removes them all straight away.")
                     if let error {
                         Text(error).foregroundStyle(Theme.danger)
                     }
@@ -103,7 +103,7 @@ struct SettingsView: View {
     }
 }
 
-/// Recovery: the last 15 photos (kept for up to 2 weeks). Tapping one opens the review screen with
+/// Recovery: the newest photos (kept for a month). Tapping one opens the review screen with
 /// that photo attached, e.g. if a save failed or a receipt was deleted by mistake.
 struct RecentPhotosView: View {
     @EnvironmentObject private var app: AppModel
@@ -132,13 +132,13 @@ struct RecentPhotosView: View {
                 .foregroundStyle(Theme.onGround)
                 .padding(32)
         } else if photos.isEmpty {
-            Text("No photos stored. The last 15 photos are kept for 2 weeks.")
+            Text("No photos stored. Photos are kept for a month.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.onGroundMuted)
                 .padding(32)
         } else {
             ScrollView {
-                Text("Tap a photo to fill in its receipt again. The last 15 are kept for 2 weeks.")
+                Text("Tap a photo to fill in its receipt again. Photos are kept for a month.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.onGroundMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
