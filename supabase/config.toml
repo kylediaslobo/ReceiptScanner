@@ -151,7 +151,7 @@ max_catalogs = 2
 
 # Store vector embeddings in S3 for large and durable datasets
 [storage.vector]
-enabled = true
+enabled = false
 max_buckets = 10
 max_indexes = 5
 
@@ -208,9 +208,12 @@ sms_sent = 30
 # Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
 anonymous_users = 30
 # Number of sessions that can be refreshed in a 5 minute interval per IP address.
-token_refresh = 150
+# SlipHappens: lowered from 150. Measured on the live project, this is the setting that limits
+# password sign-in attempts, not sign_in_sign_ups below. An address gets a burst of about 30
+# first; that part is fixed by Supabase.
+token_refresh = 10
 # Number of sign up and sign-in requests that can be made in a 5 minute interval per IP address (excludes anonymous users).
-# SlipHappens: lowered from 30. This is the limit on sign-in and account creation attempts.
+# SlipHappens: lowered from 30. Measured on the live project, this limits account creation attempts.
 sign_in_sign_ups = 10
 # Number of OTP / Magic link verifications that can be made in a 5 minute interval per IP address.
 token_verifications = 30

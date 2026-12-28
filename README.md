@@ -36,7 +36,7 @@ The script signs the Supabase CLI in through your browser, creates the tables, t
 |---|---|
 | Anyone can create an account with an email and a password of 8 or more characters | `[auth]` in `supabase/config.toml` |
 | One account per email | Supabase Auth refuses a second account with the same email |
-| At most 10 sign-in or sign-up attempts per IP address every 5 minutes | `[auth.rate_limit]` in `supabase/config.toml` |
+| Each IP address gets about 30 sign-in attempts and 30 sign-up attempts straight away, then 10 of each every 5 minutes. Measured on the live project; the first 30 are fixed by Supabase. | `token_refresh` (sign-in) and `sign_in_sign_ups` (sign-up) under `[auth.rate_limit]` in `supabase/config.toml` |
 | Receipt photos are deleted after a month | The `cleanup-images` function, run nightly by `pg_cron` |
 | Receipt details are deleted a year after they were saved | A nightly SQL job, in the `accounts_and_retention` migration |
 | A person only sees their own receipts and photos | Row level security, in the `init` migration |
