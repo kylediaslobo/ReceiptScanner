@@ -8,7 +8,9 @@ struct ReceiptScannerApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(app)
-                .tint(Theme.accent)
+                .tint(Theme.link)
+                // The Till scheme is dark only: a dark counter with a bright slip on it.
+                .preferredColorScheme(.dark)
         }
     }
 }
@@ -62,15 +64,15 @@ struct NotConfiguredView: View {
         VStack(spacing: 12) {
             Image(systemName: "wrench.and.screwdriver")
                 .font(.system(size: 44))
-                .foregroundStyle(Theme.inkMuted)
+                .foregroundStyle(Theme.onGroundMuted)
             Text("This build isn't set up")
                 .font(.title3.weight(.semibold))
             Text("It was built without a Supabase project. Fill in ios/Config.xcconfig and build again.")
                 .font(.subheadline)
-                .foregroundStyle(Theme.inkMuted)
+                .foregroundStyle(Theme.onGroundMuted)
                 .multilineTextAlignment(.center)
         }
-        .foregroundStyle(Theme.ink)
+        .foregroundStyle(Theme.onGround)
         .padding(32)
     }
 }

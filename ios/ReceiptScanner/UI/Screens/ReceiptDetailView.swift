@@ -65,7 +65,7 @@ struct ReceiptDetailView: View {
                     PaperReceipt(draft: .constant(receipt.draft), editable: false)
                     Text("Saved \(String(receipt.createdAt.prefix(10)))")
                         .font(.footnote)
-                        .foregroundStyle(Theme.inkMuted)
+                        .foregroundStyle(Theme.onGroundMuted)
                         .padding(.horizontal, 4)
                     if let error {
                         Text(error)
@@ -83,11 +83,13 @@ struct ReceiptDetailView: View {
             VStack(spacing: 16) {
                 Text(error ?? "This receipt couldn't be loaded.")
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(Theme.ink)
+                    .foregroundStyle(Theme.onGround)
                 Button("Try again") {
                     Task { await load() }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(Theme.save)
+                .foregroundStyle(Theme.onSave)
             }
             .padding(32)
         }

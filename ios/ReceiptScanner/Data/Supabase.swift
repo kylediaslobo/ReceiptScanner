@@ -46,7 +46,7 @@ actor Supabase {
         self.baseURL = baseURL
         self.anonKey = anonKey
         let configuration = URLSessionConfiguration.default
-        // Reading a receipt can take a while on a slow connection.
+        // Uploading a photo can take a while on a slow connection.
         configuration.timeoutIntervalForRequest = 60
         self.urlSession = URLSession(configuration: configuration)
         self.session = SessionStore.load()
@@ -210,12 +210,6 @@ actor Supabase {
     func recentImages() async throws -> [StoredImage] {
         let request = makeRequest("POST", "rest/v1/rpc/list_recent_receipt_images", body: Data("{}".utf8))
         return try decode(try await authed(request))
-    }
-
-    /// Reads the date and amount from a stored photo.
-    func extract(imagePath: String) async throws -> ExtractedReceipt {
-        let body = try JSONSerialization.data(withJSONObject: ["image_path": imagePath])
-        return try decode(try await authed(makeRequest("POST", "functions/v1/extract-receipt", body: body)))
     }
 
     // MARK: Plumbing

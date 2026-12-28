@@ -68,16 +68,16 @@ struct ExportSheet: View {
 
                     Text("Opens the share sheet for Mail, Messages or Files. Afterwards you choose to delete that month's receipts or keep them.")
                         .font(.footnote)
-                        .foregroundStyle(Theme.inkMuted)
+                        .foregroundStyle(Theme.onGroundMuted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 12)
                 }
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.onGround)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 24)
             }
-            .background(Theme.paper)
+            .background(Theme.surface)
             .navigationTitle("Export claim form")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -103,7 +103,7 @@ struct ExportSheet: View {
     private func caption(_ text: String) -> some View {
         Text(text)
             .font(.footnote)
-            .foregroundStyle(Theme.inkMuted)
+            .foregroundStyle(Theme.onGroundMuted)
     }
 
     private func monthRow(_ group: MonthGroup) -> some View {
@@ -114,13 +114,13 @@ struct ExportSheet: View {
             HStack(spacing: 14) {
                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isSelected ? Theme.accent : Theme.inkMuted)
+                    .foregroundStyle(isSelected ? Theme.save : Theme.onGroundMuted)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(group.month.label)
                         .font(.body.weight(isSelected ? .semibold : .regular))
                     Text("\(group.receipts.count) receipts · \(formatRand(group.total))")
                         .font(.subheadline)
-                        .foregroundStyle(Theme.inkMuted)
+                        .foregroundStyle(Theme.onGroundMuted)
                 }
                 Spacer()
             }
@@ -129,7 +129,7 @@ struct ExportSheet: View {
         }
         .buttonStyle(.plain)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.hairline).frame(height: 1)
+            Rectangle().fill(Theme.onGroundRule).frame(height: 1)
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

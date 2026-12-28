@@ -78,7 +78,9 @@ The workflow builds the APK and attaches it to a GitHub Release. The install lin
 
 ## iPhone app
 
-The same app for iPhone lives in `ios/`. It is written in SwiftUI with no third-party packages and uses the same Supabase project, Edge Functions and claim form as the Android app.
+The iPhone version is called **SlipHappens** and lives in `ios/`. It is written in SwiftUI with no third-party packages and uses the same Supabase project and claim form as the Android app.
+
+It doesn't read receipts with AI. You take the photo and type in the date and amount yourself, so a scan costs nothing and the app can be free for anyone. It never calls the `extract-receipt` function.
 
 | Part | What it uses |
 |---|---|
@@ -86,7 +88,8 @@ The same app for iPhone lives in `ios/`. It is written in SwiftUI with no third-
 | Scanning | The system document camera (VisionKit), which finds the receipt's edges and straightens it. The simulator has no camera, so it picks from the photo library instead. |
 | Supabase | Plain `URLSession` calls in `ios/ReceiptScanner/Data/Supabase.swift`; the sign-in is kept in the Keychain |
 | Excel export | `ios/ReceiptScanner/Export/` is a port of the Android writer, shared through the iOS share sheet |
-| Colours and type | All in `ios/ReceiptScanner/Theme/Theme.swift`; no other file names a colour |
+| Colours and type | The dark "Till" scheme, all in `ios/ReceiptScanner/Theme/Theme.swift`; no other file names a colour |
+| Icon | Drawn by `ios/scripts/make-icon.py`; the same mark is drawn in the app by `LogoMark.swift` |
 | Builds | The `iOS build` workflow compiles and tests on a GitHub Mac runner. It doesn't sign or upload yet. |
 
 **Delete account** in Settings calls the `delete-account` Edge Function, so deploy the functions again after pulling this in:
@@ -111,7 +114,7 @@ cd ios && xcodegen generate && open ReceiptScanner.xcodeproj
 
 `make-config.sh` copies `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `local.properties` into `ios/Config.xcconfig`, which is git-ignored.
 
-Still to do before the App Store: the app icon, the final name and colours, a privacy policy page, and a signed upload to TestFlight.
+Still to do before the App Store: a way for new people to get an account, a privacy policy page, and a signed upload to TestFlight.
 
 ## Excel layout
 `app/src/main/java/com/kyled/receiptscanner/export/ReceiptExport.kt` copies the "dsb with formulae" sheet of the claims template:

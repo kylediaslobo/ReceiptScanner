@@ -149,16 +149,13 @@ struct ReceiptListView: View {
 
     private var emptyState: some View {
         VStack(spacing: 8) {
-            Image(systemName: "doc.text")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(Theme.inkMuted)
-                .padding(.bottom, 8)
+            LogoMark(size: 96)
             Text("Scan your first receipt")
                 .font(.headline)
-                .foregroundStyle(Theme.ink)
-            Text("Take a photo and the date and amount are filled in for you.")
+                .foregroundStyle(Theme.onGround)
+            Text("Take a photo, then type in the date, the amount and what it was for.")
                 .font(.subheadline)
-                .foregroundStyle(Theme.inkMuted)
+                .foregroundStyle(Theme.onGroundMuted)
                 .multilineTextAlignment(.center)
         }
         .padding(32)
@@ -242,11 +239,11 @@ private struct MonthHeader: View {
         HStack(alignment: .firstTextBaseline) {
             Text(group.month.label)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.onGround)
             Spacer()
             Text("\(group.receipts.count) · \(formatRand(group.total))")
                 .font(.footnote)
-                .foregroundStyle(Theme.inkMuted)
+                .foregroundStyle(Theme.onGroundMuted)
         }
         .textCase(nil)
         .padding(.horizontal, 20)
@@ -255,7 +252,7 @@ private struct MonthHeader: View {
         .frame(maxWidth: .infinity)
         .background(Theme.ground)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Theme.rule).frame(height: 1)
+            Rectangle().fill(Theme.onGroundRule).frame(height: 1)
         }
         .listRowInsets(EdgeInsets())
     }
@@ -274,10 +271,10 @@ private struct ReceiptRow: View {
                 Text(formatRand(receipt.amount))
                     .font(ReceiptFont.body.weight(.bold))
             }
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(Theme.onGround)
             Text([ISODay.display(receipt.expenseDate), receipt.company, receipt.names].joined(separator: " · "))
                 .font(.subheadline)
-                .foregroundStyle(Theme.inkMuted)
+                .foregroundStyle(Theme.onGroundMuted)
                 .lineLimit(1)
         }
     }

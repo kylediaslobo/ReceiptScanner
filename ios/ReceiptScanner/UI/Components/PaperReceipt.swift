@@ -56,6 +56,7 @@ struct PaperReceipt: View {
             amountRow
         }
         .foregroundStyle(Theme.ink)
+        .tint(Theme.accent)
         .padding(.horizontal, 20)
         .padding(.vertical, 24)
         .frame(maxWidth: 560)

@@ -3,9 +3,9 @@ import UIKit
 
 @MainActor
 final class ReviewModel: ObservableObject {
-    /// Non-nil while uploading, reading or loading; shown as a progress message.
+    /// Non-nil while a saved receipt is loading; shown as a progress message.
     @Published private(set) var working: String?
-    /// Non-nil when the photo couldn't be uploaded or read. Offers retry or manual entry.
+    /// Non-nil when a saved receipt couldn't be loaded. Offers a retry.
     @Published private(set) var loadError: String?
     @Published private(set) var draft = ReceiptDraft()
     @Published private(set) var saving = false
@@ -15,13 +15,11 @@ final class ReviewModel: ObservableObject {
     @Published private(set) var suggestions = Suggestions()
 
     let isEdit: Bool
-    /// The photo just taken, while it's still on the phone.
+    /// The photo just taken. It's uploaded when the receipt is saved.
     let localPhoto: UIImage?
 
-    private var imagePath: String?
     private let receiptID: String?
     private let api: Supabase
-    private let defaultNames: String
     private var started = false
 
     private static let commonExpenses = ["Breakfast", "Lunch", "Supper", "Snack", "Airport Parking", "Accommodation"]
@@ -36,13 +34,16 @@ final class ReviewModel: ObservableObject {
         case .edit(let receipt): id = receipt
         }
         localPhoto = photo
-        imagePath = path
         receiptID = id
         isEdit = id != nil
         self.api = api
-        self.defaultNames = defaultNames
-        // Show progress from the first frame instead of flashing an empty form.
-        working = id != nil ? "Loading receipt…" : (path != nil ? "Reading receipt…" : "Uploading photo…")
+        if id != nil {
+            // Show progress from the first frame instead of flashing an empty form.
+            working = "Loading receipt…"
+        } else {
+            // A new receipt starts blank apart from the claimant's name. Every value is typed in.
+            draft = ReceiptDraft(names: defaultNames, imagePath: path)
+        }
     }
 
     var canSave: Bool { working == nil && loadError == nil && !saving }
@@ -55,32 +56,17 @@ final class ReviewModel: ObservableObject {
         await pastValues
     }
 
+    /// Loads the saved receipt when editing. A new receipt has nothing to load.
     func load() async {
+        guard let receiptID else { return }
         loadError = nil
+        working = "Loading receipt…"
         do {
-            if let receiptID {
-                working = "Loading receipt…"
-                draft = try await api.receipt(id: receiptID).draft
-                working = nil
-                return
-            }
-            if imagePath == nil, let localPhoto {
-                working = "Uploading photo…"
-                guard let jpeg = ImageProcessing.jpegForUpload(localPhoto) else {
-                    throw AppError("That photo couldn't be prepared. Try again.")
-                }
-                imagePath = try await api.uploadImage(jpeg)
-            }
-            guard let path = imagePath else { throw AppError("No photo to read") }
-            working = "Reading receipt…"
-            var extracted = try await api.extract(imagePath: path).draft(names: defaultNames)
-            extracted.imagePath = path
-            draft = extracted
-            working = nil
+            draft = try await api.receipt(id: receiptID).draft
         } catch {
-            working = nil
             loadError = userMessage(for: error)
         }
+        working = nil
     }
 
     /// Past values for the prompted fields, most used first, topped up with common ones. Best effort.
@@ -90,12 +76,6 @@ final class ReviewModel: ObservableObject {
             natureOfExpense: Self.rankByUse(past.map(\.natureOfExpense) + Self.commonExpenses),
             company: Self.rankByUse(past.map(\.company))
         )
-    }
-
-    /// Skip extraction and fill the receipt in by hand. Keeps the uploaded photo attached if there is one.
-    func enterByHand() {
-        loadError = nil
-        draft = ReceiptDraft(names: defaultNames, imagePath: imagePath)
     }
 
     func update(_ newDraft: ReceiptDraft) {
@@ -112,6 +92,13 @@ final class ReviewModel: ObservableObject {
         }
         saving = true
         do {
+            // The photo goes up first, so a receipt never points at a photo that isn't there.
+            if draft.imagePath == nil, let localPhoto {
+                guard let jpeg = ImageProcessing.jpegForUpload(localPhoto) else {
+                    throw AppError("That photo couldn't be prepared. Try again.")
+                }
+                draft.imagePath = try await api.uploadImage(jpeg)
+            }
             savedID = try await api.save(draft)
             dirty = false
         } catch {
@@ -138,7 +125,7 @@ final class ReviewModel: ObservableObject {
     }
 }
 
-/// Check what was read from the photo, fill in the rest, and save. Also used to edit a saved receipt.
+/// Type in a receipt's details next to its photo, and save. Also used to edit a saved receipt.
 struct ReviewView: View {
     @EnvironmentObject private var app: AppModel
     @StateObject private var model: ReviewModel
@@ -170,15 +157,7 @@ struct ReviewView: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel", action: leave)
                     }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        if photoSource != nil {
-                            Button {
-                                showPhoto = true
-                            } label: {
-                                Image(systemName: "photo")
-                            }
-                            .accessibilityLabel("View photo")
-                        }
+                    ToolbarItem(placement: .topBarTrailing) {
                         saveButton
                     }
                 }
@@ -210,7 +189,9 @@ struct ReviewView: View {
             if model.saving {
                 ProgressView().tint(Theme.onSave)
             } else {
-                Text("Save").fontWeight(.semibold)
+                Text("Save")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(model.canSave ? Theme.onSave : Theme.onGroundMuted)
             }
         }
         .buttonStyle(.borderedProminent)
@@ -226,34 +207,35 @@ struct ReviewView: View {
                 ProgressView().controlSize(.large)
                 Text(working).font(.body)
             }
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(Theme.onGround)
         } else if let loadError = model.loadError {
             VStack(spacing: 24) {
                 Text(loadError)
                     .font(.body)
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(Theme.ink)
-                HStack(spacing: 12) {
-                    Button("Enter by hand") { model.enterByHand() }
-                        .buttonStyle(.bordered)
-                    Button("Try again") {
-                        Task { await model.load() }
-                    }
-                    .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Theme.onGround)
+                Button("Try again") {
+                    Task { await model.load() }
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.save)
+                .foregroundStyle(Theme.onSave)
             }
             .padding(32)
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    if let photoSource {
+                        photoPreview(photoSource)
+                    }
                     PaperReceipt(draft: draft, editable: true, suggestions: model.suggestions)
                     Text(
                         model.isEdit
                             ? "Change anything that's wrong, then save."
-                            : "The date and amount were read from your photo. Check them, then fill in what it was for and the company."
+                            : "Type in the date and amount from your receipt, then what it was for and the company."
                     )
                     .font(.footnote)
-                    .foregroundStyle(Theme.inkMuted)
+                    .foregroundStyle(Theme.onGroundMuted)
                     .padding(.horizontal, 4)
                 }
                 .padding(16)
@@ -262,6 +244,31 @@ struct ReviewView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
+    }
+
+    /// The receipt photo above the form, so the date and amount can be copied from it.
+    private func photoPreview(_ source: PhotoSource) -> some View {
+        Button {
+            showPhoto = true
+        } label: {
+            ZStack {
+                switch source {
+                case .local(let image):
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                case .stored(let path):
+                    StoredImageView(path: path)
+                }
+            }
+            .frame(maxWidth: 560)
+            .frame(height: 240)
+            .background(Theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Receipt photo")
+        .accessibilityHint("Opens the photo full screen")
     }
 
     private func leave() {

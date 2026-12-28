@@ -45,7 +45,7 @@ struct StoredImageView: View {
             } else if failed {
                 Image(systemName: "photo")
                     .font(.title)
-                    .foregroundStyle(Theme.inkMuted)
+                    .foregroundStyle(Theme.onGroundMuted)
             } else {
                 ProgressView()
             }
@@ -117,11 +117,11 @@ struct ToastLabel: View {
             if let message {
                 Text(message)
                     .font(.subheadline)
-                    .foregroundStyle(Theme.paper)
+                    .foregroundStyle(Theme.ground)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
-                    .background(Theme.ink, in: RoundedRectangle(cornerRadius: 12))
+                    .background(Theme.onGround, in: RoundedRectangle(cornerRadius: 12))
                     .transition(.opacity)
                     .task(id: message) {
                         try? await Task.sleep(nanoseconds: 3_500_000_000)

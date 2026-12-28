@@ -19,12 +19,13 @@ struct SettingsView: View {
                 } label: {
                     LabeledContent("Full name", value: app.fullName.isBlank ? "Not set" : app.fullName)
                 }
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.onGround)
             } header: {
                 Text("Your name")
             } footer: {
                 Text("Printed on the claim form. Your first name fills in Names on each new receipt.")
             }
+            .listRowBackground(Theme.surface)
 
             Section {
                 NavigationLink(value: Route.recentPhotos) {
@@ -33,8 +34,9 @@ struct SettingsView: View {
             } header: {
                 Text("Lost a scan?")
             } footer: {
-                Text("Your 15 newest photos are kept for 2 weeks. Tap one to read it again.")
+                Text("Your 15 newest photos are kept for 2 weeks. Tap one to fill in its receipt again.")
             }
+            .listRowBackground(Theme.surface)
 
             Section {
                 LabeledContent("Signed in as", value: app.email)
@@ -55,6 +57,7 @@ struct SettingsView: View {
                 }
             }
             .disabled(busy)
+            .listRowBackground(Theme.surface)
 
             Section {
                 if let url = AppConfig.privacyPolicyURL {
@@ -62,6 +65,7 @@ struct SettingsView: View {
                 }
                 LabeledContent("Version", value: AppConfig.version)
             }
+            .listRowBackground(Theme.surface)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -99,8 +103,8 @@ struct SettingsView: View {
     }
 }
 
-/// Recovery: the last 15 photos (kept for up to 2 weeks). Tapping one reads it again and opens the
-/// review screen, e.g. if a save failed or a receipt was deleted by mistake.
+/// Recovery: the last 15 photos (kept for up to 2 weeks). Tapping one opens the review screen with
+/// that photo attached, e.g. if a save failed or a receipt was deleted by mistake.
 struct RecentPhotosView: View {
     @EnvironmentObject private var app: AppModel
     @State private var photos: [StoredImage] = []
@@ -125,18 +129,18 @@ struct RecentPhotosView: View {
         } else if let error {
             Text(error)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.onGround)
                 .padding(32)
         } else if photos.isEmpty {
             Text("No photos stored. The last 15 photos are kept for 2 weeks.")
                 .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.inkMuted)
+                .foregroundStyle(Theme.onGroundMuted)
                 .padding(32)
         } else {
             ScrollView {
-                Text("Tap a photo to read it again. The last 15 are kept for 2 weeks.")
+                Text("Tap a photo to fill in its receipt again. The last 15 are kept for 2 weeks.")
                     .font(.subheadline)
-                    .foregroundStyle(Theme.inkMuted)
+                    .foregroundStyle(Theme.onGroundMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -163,11 +167,11 @@ struct RecentPhotosView: View {
                 .overlay {
                     StoredImageView(path: photo.name, contentMode: .fill)
                 }
-                .background(Theme.paper)
+                .background(Theme.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             Text(savedOn(photo))
                 .font(.footnote)
-                .foregroundStyle(Theme.inkMuted)
+                .foregroundStyle(Theme.onGroundMuted)
         }
     }
 

@@ -16,19 +16,17 @@ struct SignInView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 52, weight: .light))
-                    .padding(.top, 72)
-                Text("Receipt Scanner")
+                LogoMark(size: 132)
+                    .padding(.top, 48)
+                Text("SlipHappens")
                     .font(.title.weight(.bold))
-                    .padding(.top, 14)
                 Text("Sign in to your receipts")
                     .font(.callout)
-                    .foregroundStyle(Theme.inkMuted)
+                    .foregroundStyle(Theme.onGroundMuted)
                     .padding(.top, 6)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("EMAIL").font(.footnote).foregroundStyle(Theme.inkMuted)
+                    Text("EMAIL").font(.footnote).foregroundStyle(Theme.onGroundMuted)
                     TextField("", text: $email, prompt: Text("name@example.com"))
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
@@ -39,7 +37,7 @@ struct SignInView: View {
                         .onSubmit { focus = .password }
                         .modifier(BoxedField())
 
-                    Text("PASSWORD").font(.footnote).foregroundStyle(Theme.inkMuted).padding(.top, 10)
+                    Text("PASSWORD").font(.footnote).foregroundStyle(Theme.onGroundMuted).padding(.top, 10)
                     SecureField("", text: $password, prompt: Text("Password"))
                         .textContentType(.password)
                         .submitLabel(.go)
@@ -68,7 +66,7 @@ struct SignInView: View {
                 .disabled(busy)
                 .padding(.top, 24)
             }
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(Theme.onGround)
             .padding(.horizontal, 28)
             .frame(maxWidth: 480)
             .frame(maxWidth: .infinity)
@@ -105,7 +103,7 @@ struct BoxedField: ViewModifier {
             .font(.body)
             .padding(.horizontal, 14)
             .frame(minHeight: 50)
-            .background(Theme.paper, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.rule, lineWidth: 1))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.onGroundRule, lineWidth: 1))
     }
 }

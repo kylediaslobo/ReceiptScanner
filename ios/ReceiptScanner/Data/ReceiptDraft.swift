@@ -4,7 +4,7 @@ import Foundation
 /// type freely; `validate` and `saveParams` convert back to typed values.
 struct ReceiptDraft: Equatable {
     var id: String?
-    /// ISO date, yyyy-MM-dd. Blank until read from the receipt or picked.
+    /// ISO date, yyyy-MM-dd. Blank until picked.
     var date = ""
     var natureOfExpense = ""
     var company = ""
@@ -42,18 +42,6 @@ struct ReceiptDraft: Equatable {
         if let imagePath { receipt["image_path"] = imagePath }
         if let id { receipt["id"] = id }
         return ["p_receipt": receipt]
-    }
-}
-
-extension ExtractedReceipt {
-    /// `names` is the claimant's default for the Names column; receipts don't print it.
-    func draft(names: String) -> ReceiptDraft {
-        ReceiptDraft(
-            date: expenseDate.flatMap { ISODay.isValid($0) ? $0.trimmed : nil } ?? "",
-            names: names,
-            amount: amount?.moneyText ?? "",
-            imagePath: imagePath
-        )
     }
 }
 

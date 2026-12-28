@@ -3,32 +3,45 @@ import UIKit
 
 /// Every colour and typeface in the app. Screens only use these names, so changing the colour
 /// scheme means changing the hex values in this file and nothing else.
+///
+/// The scheme is "Till": a dark counter with a bright slip on it. The receipt is the only light
+/// thing on screen, so the colours come in two sets: those that sit on the dark ground and those
+/// that sit on the paper. The app is always dark (UIUserInterfaceStyle in project.yml).
 enum Theme {
-    /// The screen behind everything.
-    static let ground = dynamic(light: 0xEFEBE3, dark: 0x151513)
-    /// The receipt slip, cards and sheets.
-    static let paper = dynamic(light: 0xFFFDF8, dark: 0x22211E)
-    static let ink = dynamic(light: 0x1F1E1B, dark: 0xECEAE3)
-    static let inkMuted = dynamic(light: 0x5F5E58, dark: 0xA3A199)
-    /// Borders on the slip and the dashed dividers.
-    static let rule = dynamic(light: 0xB4B2A9, dark: 0x55544F)
-    /// Hairlines between list rows.
-    static let hairline = dynamic(light: 0xD3D1C7, dark: 0x3A3935)
-    /// Links, toolbar icons and fields that still need filling in.
-    static let accent = dynamic(light: 0x185FA5, dark: 0x85B7EB)
-    /// The Save button. Same in light and dark so it always reads as "save".
-    static let save = Color(hex: 0x3B6D11)
-    static let onSave = Color.white
-    static let danger = dynamic(light: 0xA32D2D, dark: 0xF09595)
-    /// The main action button (Scan, Sign in, Export).
-    static let action = ink
-    static let onAction = paper
+    // MARK: On the ground
 
-    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
-        Color(UIColor { traits in
-            UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
-        })
-    }
+    /// The screen behind everything.
+    static let ground = Color(hex: 0x16181B)
+    /// Sheets, text boxes and grouped rows: one step lighter than the ground.
+    static let surface = Color(hex: 0x1F2226)
+    static let onGround = Color(hex: 0xF4F4F2)
+    static let onGroundMuted = Color(hex: 0xA3A7AD)
+    /// Borders of text boxes and the line under a month heading.
+    static let onGroundRule = Color(hex: 0x4A4F56)
+    /// Hairlines between list rows.
+    static let hairline = Color(hex: 0x2E3237)
+    /// Links and toolbar icons.
+    static let link = Color(hex: 0x7BD896)
+    static let danger = Color(hex: 0xFF8A80)
+
+    // MARK: On the paper
+
+    /// The receipt slip.
+    static let paper = Color(hex: 0xFAFAF7)
+    static let ink = Color(hex: 0x121416)
+    static let inkMuted = Color(hex: 0x5A5E63)
+    /// The slip's border, its dashed dividers and the outline of suggestion chips.
+    static let rule = Color(hex: 0xC4C6C3)
+    /// Fields that still need filling in, and suggestion chips.
+    static let accent = Color(hex: 0x156C33)
+
+    // MARK: Actions
+
+    /// Save, and the main action on each screen (Scan, Sign in, Export). Also the slip in the logo.
+    static let save = Color(hex: 0x2FBF5F)
+    static let onSave = Color(hex: 0x0B1F12)
+    static let action = save
+    static let onAction = onSave
 }
 
 /// Monospace styles used on the paper receipt. Built on text styles so they follow Dynamic Type.

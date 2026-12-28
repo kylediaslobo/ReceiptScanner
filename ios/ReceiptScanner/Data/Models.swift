@@ -21,19 +21,6 @@ struct Receipt: Codable, Identifiable, Hashable {
     }
 }
 
-/// What the extract-receipt Edge Function returns. Same field names as the receipts columns.
-struct ExtractedReceipt: Codable {
-    let expenseDate: String?
-    let amount: Double?
-    let imagePath: String?
-
-    enum CodingKeys: String, CodingKey {
-        case amount
-        case expenseDate = "expense_date"
-        case imagePath = "image_path"
-    }
-}
-
 /// The two prompted fields from earlier receipts, used to suggest values on the review screen.
 struct PastChoice: Codable {
     let natureOfExpense: String
