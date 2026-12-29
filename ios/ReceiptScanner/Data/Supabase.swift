@@ -44,14 +44,17 @@ actor Supabase {
     private var refreshTask: Task<Session, Error>?
     private var onSessionEnded: (@Sendable () -> Void)?
 
-    init(baseURL: URL, anonKey: String) {
+    /// The app passes only the first two. `session` and `protocolClasses` let the tests stand in
+    /// for a signed-in user and for the server.
+    init(baseURL: URL, anonKey: String, session: Session? = SessionStore.load(), protocolClasses: [AnyClass] = []) {
         self.baseURL = baseURL
         self.anonKey = anonKey
         let configuration = URLSessionConfiguration.default
         // Uploading a photo can take a while on a slow connection.
         configuration.timeoutIntervalForRequest = 60
+        if !protocolClasses.isEmpty { configuration.protocolClasses = protocolClasses }
         self.urlSession = URLSession(configuration: configuration)
-        self.session = SessionStore.load()
+        self.session = session
     }
 
     /// Called when the saved sign-in stops working, so the app can show the sign-in screen.

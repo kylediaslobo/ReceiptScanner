@@ -35,7 +35,12 @@ enum ReceiptCrop {
 
     /// The cropped receipt, or nil when no receipt was found clearly enough. Runs off the main thread.
     static func cropped(_ photo: UIImage) async -> UIImage? {
-        await Task.detached(priority: .userInitiated) { cropNow(photo) }.value
+        #if targetEnvironment(simulator)
+        // A simulator's Vision finds "receipts" that aren't there, so the photo is left whole.
+        return nil
+        #else
+        return await Task.detached(priority: .userInitiated) { cropNow(photo) }.value
+        #endif
     }
 
     static func shouldCrop(confidence: Float, corners: Corners) -> Bool {

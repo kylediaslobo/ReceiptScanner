@@ -13,8 +13,9 @@ enum AppConfig {
         return key
     }()
 
-    /// Shown in Settings once it's set. The App Store listing needs the same address.
-    static let privacyPolicyURL: URL? = nil
+    /// The pages in docs/, served by GitHub Pages. The App Store listing gives the same addresses.
+    static let privacyPolicyURL = URL(string: "https://kylediaslobo.github.io/ReceiptScanner/privacy.html")
+    static let supportURL = URL(string: "https://kylediaslobo.github.io/ReceiptScanner/")
 
     static let version = value("CFBundleShortVersionString") ?? "1.0"
 

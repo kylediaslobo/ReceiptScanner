@@ -82,6 +82,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// A signed-in app talking to `api`, with nothing read from the device. Used by the tests,
+    /// which take the App Store screenshots this way.
+    init(api: Supabase, email: String, fullName: String, currency: Currency) {
+        self.api = api
+        self.email = email
+        self.fullName = fullName
+        self.currency = currency
+        phase = .signedIn
+    }
+
     func signIn(email: String, password: String) async throws {
         let session = try await api.signIn(email: email, password: password)
         self.email = session.email

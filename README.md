@@ -75,6 +75,8 @@ It doesn't read receipts with AI. Apple's on-device text recognition reads the p
 | Excel export | `ios/ReceiptScanner/Export/` is a port of the Android writer, shared through the iOS share sheet |
 | Photo export | `ios/ReceiptScanner/Export/ReceiptPDF.swift` puts a month's receipt photos in one PDF, a photo to a page |
 | Update notice | When the app opens and a newer version exists, it shows "Update available" with an Update button. An App Store install asks Apple's public lookup for the newest version, so that needs nothing. A TestFlight install asks the `latest_app_build` database function, so after each TestFlight upload run `bash scripts/announce-build.sh BUILD` (the build number is the workflow's run number). See `ios/ReceiptScanner/App/UpdateCheck.swift`. |
+| Web pages | `docs/` holds the help page and the privacy policy, served by GitHub Pages at https://kylediaslobo.github.io/ReceiptScanner/ from the `ios` branch. The app links to both from Settings. If `ios` is merged into `main`, point Pages at `main`. |
+| App Store listing | `store/listing.md` holds the text typed into App Store Connect. The screenshots are taken by `ScreenshotTests` on GitHub's Mac, from the real screens with made-up receipts. |
 | Currency | Chosen in Settings and kept on the phone. It changes the symbol in the app and on exports; amounts aren't converted. |
 | Colours and type | The dark "Till" scheme, all in `ios/ReceiptScanner/Theme/Theme.swift`; no other file names a colour |
 | Icon | Drawn by `ios/scripts/make-icon.py`; the same mark is drawn in the app by `LogoMark.swift` |

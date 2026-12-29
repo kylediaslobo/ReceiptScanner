@@ -103,6 +103,9 @@ struct SettingsView: View {
             .listRowBackground(Theme.surface)
 
             Section {
+                if let url = AppConfig.supportURL {
+                    Link("Help and contact", destination: url)
+                }
                 if let url = AppConfig.privacyPolicyURL {
                     Link("Privacy policy", destination: url)
                 }
