@@ -18,6 +18,9 @@ enum AppConfig {
 
     static let version = value("CFBundleShortVersionString") ?? "1.0"
 
+    /// The build number. For a TestFlight upload it's the run number of the workflow that made it.
+    static let build = Int(value("CFBundleVersion") ?? "") ?? 0
+
     private static func value(_ key: String) -> String? {
         guard let text = Bundle.main.object(forInfoDictionaryKey: key) as? String else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

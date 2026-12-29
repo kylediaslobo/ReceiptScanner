@@ -15,9 +15,10 @@ struct ReceiptScannerApp: App {
     }
 }
 
-/// Chooses between sign-in and the receipts list.
+/// Chooses between sign-in and the receipts list, and shows the update notice over either.
 struct RootView: View {
     @EnvironmentObject private var app: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -29,6 +30,16 @@ struct RootView: View {
                 SignInView()
             case .signedIn:
                 HomeView()
+            }
+            if let update = app.update {
+                UpdateNotice(update: update)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: app.update)
+        .task { await app.checkForUpdate() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await app.checkForUpdate() }
             }
         }
     }

@@ -47,6 +47,12 @@ final class AppModel: ObservableObject {
     @Published var review: ReviewInput?
     /// Goes up whenever receipts are saved or deleted, so lists know to reload.
     @Published private(set) var dataVersion = 0
+    /// Non-nil while the "Update available" notice is showing.
+    @Published private(set) var update: AvailableUpdate?
+
+    /// Set by "Later", so the notice stays away until the app is next opened from scratch.
+    private var updateDismissed = false
+    private var lastUpdateCheck = Date.distantPast
 
     let api: Supabase
 
@@ -109,6 +115,22 @@ final class AppModel: ObservableObject {
     func setCurrency(_ value: Currency) {
         currency = value
         UserDefaults.standard.set(value.code, forKey: Self.currencyKey)
+    }
+
+    /// Looks for a newer version. Called when the app opens and whenever it comes back to the
+    /// front, but asks at most every ten minutes.
+    func checkForUpdate() async {
+        guard phase != .notConfigured, !updateDismissed, update == nil,
+              Date().timeIntervalSince(lastUpdateCheck) > 600
+        else { return }
+        lastUpdateCheck = Date()
+        let found = await UpdateCheck.find(api: api)
+        if !updateDismissed { update = found }
+    }
+
+    func dismissUpdate() {
+        updateDismissed = true
+        update = nil
     }
 
     /// Call after saving or deleting receipts.

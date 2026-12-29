@@ -110,6 +110,30 @@ final class ClaimFormTests: XCTestCase {
     }
 }
 
+final class UpdateCheckTests: XCTestCase {
+    func testComparesVersionNumbersPieceByPiece() {
+        XCTAssertTrue(UpdateCheck.isNewer("1.0.1", than: "1.0.0"))
+        XCTAssertTrue(UpdateCheck.isNewer("1.10", than: "1.9"))
+        XCTAssertTrue(UpdateCheck.isNewer("2", than: "1.9.9"))
+        XCTAssertFalse(UpdateCheck.isNewer("1.0", than: "1.0.0"))
+        XCTAssertFalse(UpdateCheck.isNewer("1.0.0", than: "1.0.1"))
+        XCTAssertFalse(UpdateCheck.isNewer("", than: "1.0.0"))
+    }
+
+    func testReadsApplesAnswerAboutTheNewestVersion() {
+        let answer = Data(#"{"resultCount":1,"results":[{"version":"1.1.0","trackViewUrl":"https://apps.apple.com/za/app/sliphappens/id1234567890?uo=4","trackId":1234567890}]}"#.utf8)
+        let update = UpdateCheck.storeUpdate(in: answer, installed: "1.0.0")
+        XCTAssertEqual(update?.version, "1.1.0")
+        XCTAssertEqual(update?.url.host, "apps.apple.com")
+        // Already on it, or ahead of it: no notice.
+        XCTAssertNil(UpdateCheck.storeUpdate(in: answer, installed: "1.1.0"))
+        XCTAssertNil(UpdateCheck.storeUpdate(in: answer, installed: "1.2"))
+        // The app isn't on the App Store yet, or the answer is rubbish.
+        XCTAssertNil(UpdateCheck.storeUpdate(in: Data(#"{"resultCount":0,"results":[]}"#.utf8), installed: "1.0.0"))
+        XCTAssertNil(UpdateCheck.storeUpdate(in: Data("not json".utf8), installed: "1.0.0"))
+    }
+}
+
 final class ReceiptDetailsTests: XCTestCase {
     func testADescriptionIsSavedAndLimited() throws {
         var draft = ReceiptDraft(date: "2026-10-14", natureOfExpense: "Supper", company: "Cabstrut", names: "Pedro", amount: "229.90")

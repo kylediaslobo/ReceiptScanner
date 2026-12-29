@@ -154,6 +154,14 @@ actor Supabase {
         return try store(try await send(request))
     }
 
+    // MARK: Updates
+
+    /// The newest TestFlight build that has been announced, or nil. Needs no sign-in.
+    func latestAnnouncedBuild() async throws -> Int? {
+        let answer = try await send(makeRequest("POST", "rest/v1/rpc/latest_app_build", body: Data("{}".utf8)))
+        return try JSONDecoder().decode(Int?.self, from: answer)
+    }
+
     // MARK: Receipts
 
     /// Every receipt, newest expense first.
