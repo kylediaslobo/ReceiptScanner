@@ -12,7 +12,8 @@ from the same text. The screenshots are taken by `ScreenshotTests` when the test
 | Subtitle | Receipts to expense claims |
 | Primary category | Business |
 | Secondary category | Finance |
-| Price | Free, all countries |
+| Price | Free, all 175 countries and regions |
+| Apple Silicon Mac | Not available (untested there) |
 | Privacy policy URL | https://kylediaslobo.github.io/ReceiptScanner/privacy.html |
 | Support URL | https://kylediaslobo.github.io/ReceiptScanner/ |
 | Age rating | 4+ (every question answered None or No) |
@@ -63,6 +64,7 @@ Each type is linked to the user. This matches `ios/ReceiptScanner/PrivacyInfo.xc
 | Contact Info: Name | The names typed on each receipt |
 | Financial Info: Other Financial Info | Receipt amounts, companies and dates |
 | User Content: Photos or Videos | The receipt photos |
+| Identifiers: User ID | The account's ID, which receipts and photos are filed under |
 
 ## Notes for App Review
 
