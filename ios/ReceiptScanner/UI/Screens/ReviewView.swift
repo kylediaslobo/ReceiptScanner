@@ -20,7 +20,7 @@ final class ReviewModel: ObservableObject {
     @Published private(set) var localPhoto: UIImage?
     /// True while `localPhoto` is the cropped version.
     @Published private(set) var cropped = false
-    /// The fields that were filled in from the print on the photo, e.g. ["company", "amount"].
+    /// The fields that were filled in from the print on the photo, e.g. ["date", "company"].
     @Published private(set) var readFromPhoto: [String] = []
 
     /// The photo exactly as it was taken.
@@ -50,8 +50,8 @@ final class ReviewModel: ObservableObject {
             // Show progress from the first frame instead of flashing an empty form.
             working = "Loading receipt…"
         } else {
-            // A new receipt starts with the claimant's name. The company and amount are read off
-            // the photo when they can be; everything else is typed in.
+            // A new receipt starts with the claimant's name. The date, company and amount are
+            // read off the photo when they can be; everything else is typed in.
             draft = ReceiptDraft(names: defaultNames, imagePath: path)
         }
     }
@@ -72,13 +72,17 @@ final class ReviewModel: ObservableObject {
         await readPhoto()
     }
 
-    /// Fills in the company and the amount from the print on the photo, where they can be made
-    /// out and haven't been typed already. Runs on the phone; see `ReceiptReader`.
+    /// Fills in the date, the company and the amount from the print on the photo, where they can
+    /// be made out and haven't been entered already. Runs on the phone; see `ReceiptReader`.
     private func readPhoto() async {
         guard !isEdit, let photo = localPhoto else { return }
         let reading = await ReceiptReader.read(photo, knownCompanies: suggestions.company)
         guard savedID == nil, !saving else { return }
         var filled: [String] = []
+        if draft.date.isBlank, let date = reading.date {
+            draft.date = date
+            filled.append("date")
+        }
         if draft.company.isBlank, let company = reading.company {
             draft.company = company
             filled.append("company")
@@ -297,7 +301,7 @@ struct ReviewView: View {
                     Text(
                         model.isEdit
                             ? "Change anything that's wrong, then save."
-                            : "Pick the date and what it was for. The company and amount are read from the photo when they can be; type them in if not."
+                            : "Say what it was for. The date, company and amount are read from the photo when they can be; fill in any that are missing."
                     )
                     .font(.footnote)
                     .foregroundStyle(Theme.onGroundMuted)
@@ -316,7 +320,8 @@ struct ReviewView: View {
         let fields = model.readFromPhoto
         if fields.isEmpty { return nil }
         if fields.count == 1 { return "The \(fields[0]) was read from the photo. Check it before saving." }
-        let list = fields.joined(separator: " and ")
+        // "date, company and amount"
+        let list = fields.dropLast().joined(separator: ", ") + " and " + (fields.last ?? "")
         return "The \(list) were read from the photo. Check them before saving."
     }
 

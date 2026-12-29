@@ -9,18 +9,20 @@ struct PrintedLine: Equatable {
     var box: CGRect
 }
 
-/// What could be worked out from the print. Either part may be missing.
+/// What could be worked out from the print. Any part may be missing.
 struct ReceiptReading: Equatable {
     var company: String?
     var amount: Decimal?
+    /// ISO, yyyy-MM-dd.
+    var date: String?
 }
 
-/// Reads the company and the total off a receipt photo, to save typing them.
+/// Reads the date, the company and the total off a receipt photo, to save typing them.
 ///
 /// The print is read by Apple's text recognition on the phone itself: no AI service, nothing sent
-/// anywhere and nothing to pay. Working out which line is the company and which figure is the
-/// total is done by the plain rules below, so it is a first guess for the person to check, not
-/// something to trust blindly.
+/// anywhere and nothing to pay. Working out which line is the company, which figure is the total
+/// and which numbers are the date is done by the plain rules below, so it is a first guess for
+/// the person to check, not something to trust blindly.
 enum ReceiptReader {
     static func read(_ photo: UIImage, knownCompanies: [String]) async -> ReceiptReading {
         let lines = await Task.detached(priority: .userInitiated) { printedLines(in: photo) }.value
@@ -49,8 +51,103 @@ enum ReceiptReader {
         }
     }
 
-    static func interpret(_ lines: [PrintedLine], knownCompanies: [String] = []) -> ReceiptReading {
-        ReceiptReading(company: company(in: lines, known: knownCompanies), amount: total(in: lines))
+    /// `today` (ISO) and `monthFirst` are only passed by tests; the app uses the phone's own.
+    static func interpret(
+        _ lines: [PrintedLine],
+        knownCompanies: [String] = [],
+        today: String = ISODay.string(fromLocal: Date()),
+        monthFirst: Bool = phoneWritesMonthFirst
+    ) -> ReceiptReading {
+        ReceiptReading(
+            company: company(in: lines, known: knownCompanies),
+            amount: total(in: lines),
+            date: date(in: lines, today: today, monthFirst: monthFirst)
+        )
+    }
+
+    // MARK: The date
+
+    /// 25/12/2026, 25-12-26, 25.12.2026, 2026-12-25 and 2026/12/25. The same separator both times.
+    private static let numericDate = try? NSRegularExpression(
+        pattern: #"(?<!\d)(\d{1,4})([/.\-])(\d{1,2})\2(\d{1,4})(?!\d)"#
+    )
+    private static let monthPrefixes = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    private static let monthPattern = monthPrefixes.joined(separator: "|")
+    /// 25 Dec 2026, 25-Dec-26, 25 December 2026, 3rd Mar 2026 and 25Dec2026. A two-digit "year"
+    /// followed by a colon is the hour of a time, as in "25 Dec 18:48".
+    private static let dayMonthYear = try? NSRegularExpression(
+        pattern: #"(?<!\d)(\d{1,2})(?:st|nd|rd|th)?[\s\-/.,]{0,3}("# + monthPattern + #")[a-z]*[\s\-/.,']{0,3}(\d{4}|\d{2})(?![\d:])"#,
+        options: .caseInsensitive
+    )
+    /// Dec 25, 2026 and December 25 2026.
+    private static let monthDayYear = try? NSRegularExpression(
+        pattern: #"(?<![a-z])("# + monthPattern + #")[a-z]*\.?\s{0,2}(\d{1,2})(?:st|nd|rd|th)?,?\s{1,2}(\d{4})(?!\d)"#,
+        options: .caseInsensitive
+    )
+
+    /// True where people write the month before the day (12/25/2026), as in the United States.
+    /// It only decides dates that could be read either way, such as 03/04/2026.
+    static var phoneWritesMonthFirst: Bool {
+        DateFormatter.dateFormat(fromTemplate: "Md", options: 0, locale: .current)?.first == "M"
+    }
+
+    /// Every real calendar date written in `text`, as ISO strings.
+    static func dates(in text: String, monthFirst: Bool = false) -> [String] {
+        var found: [String] = []
+
+        for parts in groups(numericDate, in: text) where parts.count == 5 {
+            let (first, second, third) = (parts[1], parts[3], parts[4])
+            if first.count == 4 {
+                // Year first: 2026-12-25.
+                if let iso = isoDate(year: first, month: Int(second), day: Int(third)) { found.append(iso) }
+            } else if first.count <= 2, let a = Int(first), let b = Int(second) {
+                let monthLeads = a > 12 ? false : (b > 12 ? true : monthFirst)
+                if let iso = isoDate(year: third, month: monthLeads ? a : b, day: monthLeads ? b : a) { found.append(iso) }
+            }
+        }
+        for parts in groups(dayMonthYear, in: text) where parts.count == 4 {
+            if let iso = isoDate(year: parts[3], month: monthNumber(parts[2]), day: Int(parts[1])) { found.append(iso) }
+        }
+        for parts in groups(monthDayYear, in: text) where parts.count == 4 {
+            if let iso = isoDate(year: parts[3], month: monthNumber(parts[1]), day: Int(parts[2])) { found.append(iso) }
+        }
+        return found
+    }
+
+    /// The receipt's date: the one printed most often, and the latest of those on a tie. Dates
+    /// after today or more than five years back are something else, such as a card's expiry or
+    /// the year the shop opened.
+    static func date(in lines: [PrintedLine], today: String, monthFirst: Bool) -> String? {
+        guard let thisYear = ISODay.parts(today)?.year else { return nil }
+        let earliest = String(format: "%04d-01-01", thisYear - 5)
+        var counts: [String: Int] = [:]
+        for iso in lines.flatMap({ dates(in: $0.text, monthFirst: monthFirst) }) where iso <= today && iso >= earliest {
+            counts[iso, default: 0] += 1
+        }
+        return counts.max { ($0.value, $0.key) < ($1.value, $1.key) }?.key
+    }
+
+    /// The pieces each match captured; index 0 is the whole match.
+    private static func groups(_ pattern: NSRegularExpression?, in text: String) -> [[String]] {
+        guard let pattern else { return [] }
+        let whole = NSRange(text.startIndex..., in: text)
+        return pattern.matches(in: text, range: whole).map { match in
+            (0..<match.numberOfRanges).map { index in
+                Range(match.range(at: index), in: text).map { String(text[$0]) } ?? ""
+            }
+        }
+    }
+
+    private static func monthNumber(_ name: String) -> Int? {
+        monthPrefixes.firstIndex(of: String(name.lowercased().prefix(3))).map { $0 + 1 }
+    }
+
+    /// An ISO date if the pieces make a real day. A two-digit year is taken as 20xx.
+    private static func isoDate(year: String, month: Int?, day: Int?) -> String? {
+        guard let month, let day, var fullYear = Int(year), year.count == 4 || year.count == 2 else { return nil }
+        if year.count == 2 { fullYear += 2000 }
+        let iso = String(format: "%04d-%02d-%02d", fullYear, month, day)
+        return ISODay.isValid(iso) ? iso : nil
     }
 
     // MARK: The total

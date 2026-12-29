@@ -212,9 +212,65 @@ final class ReceiptReaderTests: XCTestCase {
     }
 
     func testReadsTheCompanyAndTotalOffATillSlip() {
-        let reading = ReceiptReader.interpret(tillSlip)
+        let reading = ReceiptReader.interpret(tillSlip, today: "2026-12-29", monthFirst: false)
         XCTAssertEqual(reading.company, "Pick N Pay")
         XCTAssertEqual(reading.amount, Decimal(string: "58.21"))
+        XCTAssertEqual(reading.date, "2026-10-14")
+    }
+
+    func testReadsDatesInTheirManyFormats() {
+        let christmas = ["2026-12-25"]
+        for written in [
+            "25/12/2026", "25-12-2026", "25.12.2026", "25/12/26", "2026-12-25", "2026/12/25",
+            "25 Dec 2026", "25-Dec-26", "25 December 2026", "25Dec2026", "25th Dec 2026",
+            "Dec 25, 2026", "December 25 2026", "12/25/2026",
+            "ORD #33-REG #18- 25/12/2026 18:48:56", "REG #18-25/12/2026 18:48:56", "DATE & TIME   25/12/2026  18:52:48",
+        ] {
+            XCTAssertEqual(ReceiptReader.dates(in: written), christmas, written)
+        }
+        XCTAssertEqual(ReceiptReader.dates(in: "3/4/2026"), ["2026-04-03"])
+        XCTAssertEqual(ReceiptReader.dates(in: "3/4/2026", monthFirst: true), ["2026-03-04"])
+        XCTAssertEqual(ReceiptReader.dates(in: "5 may 26"), ["2026-05-05"])
+
+        for notADate in [
+            "Tel: 021 557 1131. Vat: 4220257911", "25 Dec 18:48", "EXP 12/28", "TOTAL INCLUDES VAT OF 15% 18.75",
+            "1 McF Pistachio KK 49.90", "31/02/2026", "25/13/2026", "AUTH & STAN 651110 254601", "Invoice 2026-000123",
+        ] {
+            XCTAssertEqual(ReceiptReader.dates(in: notADate), [], notADate)
+        }
+    }
+
+    func testChoosesTheReceiptsDateFromSeveral() {
+        // A fast-food slip as the phone really read it: the date twice, among other numbers.
+        let fastFood = [
+            line("1833", top: 0.05, height: 0.04),
+            line("McDonald's South Africa", top: 0.09),
+            line("Tel: 021 557 1131. Vat: 4220257911", top: 0.15),
+            line("ORD #33-REG #18- 25/12/2026 18:48:56", top: 0.22),
+            line("Take-Out Total (incl VAT)   143.70", top: 0.40),
+            line("TOTAL INCLUDES VAT OF 15%    18.75", top: 0.46),
+            line("DATE & TIME   25/12/2026  18:52:48", top: 0.60),
+            line("TOTAL ZAR", left: 0.1, top: 0.80, width: 0.2),
+            line("143.70", left: 0.75, top: 0.80, width: 0.15),
+        ]
+        let reading = ReceiptReader.interpret(fastFood, today: "2026-12-29", monthFirst: false)
+        XCTAssertEqual(reading.date, "2026-12-25")
+        XCTAssertEqual(reading.amount, Decimal(string: "143.7"))
+        XCTAssertEqual(reading.company, "McDonald's South Africa")
+
+        func date(_ texts: [String], today: String = "2026-12-29") -> String? {
+            let lines = texts.enumerated().map { line($1, top: 0.1 + CGFloat($0) * 0.05) }
+            return ReceiptReader.date(in: lines, today: today, monthFirst: false)
+        }
+        // A date after today is a "valid until" or an expiry, not the day of the purchase.
+        XCTAssertEqual(date(["Valid until 31/01/2027", "24/12/2026 10:15"]), "2026-12-24")
+        // A date from long ago is something like the year the shop opened.
+        XCTAssertEqual(date(["Est. 01/03/1998", "24/12/2026"]), "2026-12-24")
+        // The one printed most often wins; on a tie, the later one.
+        XCTAssertEqual(date(["20/12/2026", "24/12/2026", "20/12/2026"]), "2026-12-20")
+        XCTAssertEqual(date(["20/12/2026", "24/12/2026"]), "2026-12-24")
+        XCTAssertNil(date(["No date here", "143.70"]))
+        XCTAssertNil(date(["31/01/2027"]))
     }
 
     func testPrefersACompanyClaimedBefore() {
@@ -224,7 +280,7 @@ final class ReceiptReaderTests: XCTestCase {
             line("TOTAL DUE R 1 250.00", top: 0.50),
             line("Amount tendered 1 300.00", top: 0.55),
         ]
-        let reading = ReceiptReader.interpret(lines, knownCompanies: ["Cabstrut", "HellermannTyton"])
+        let reading = ReceiptReader.interpret(lines, knownCompanies: ["Cabstrut", "HellermannTyton"], today: "2026-12-29", monthFirst: false)
         XCTAssertEqual(reading.company, "HellermannTyton")
         XCTAssertEqual(reading.amount, Decimal(1250))
         // Without the history it takes the line as printed.
@@ -245,7 +301,7 @@ final class ReceiptReaderTests: XCTestCase {
     }
 
     func testGivesNothingWhenThereIsNothingToRead() {
-        XCTAssertEqual(ReceiptReader.interpret([]), ReceiptReading(company: nil, amount: nil))
+        XCTAssertEqual(ReceiptReader.interpret([]), ReceiptReading(company: nil, amount: nil, date: nil))
         XCTAssertNil(ReceiptReader.interpret([line("4123456789", top: 0.1)]).company)
     }
 
@@ -265,6 +321,7 @@ final class ReceiptReaderTests: XCTestCase {
             }
             write("PICK N PAY", x: 250, y: 60, size: 64)
             write("TAX INVOICE", x: 310, y: 170, size: 36)
+            write("25/12/2026 18:48:56", x: 220, y: 260, size: 36)
             write("Milk 2L", x: 80, y: 400, size: 40)
             write("32.99", x: 660, y: 400, size: 40)
             write("Bread", x: 80, y: 470, size: 40)
@@ -275,13 +332,13 @@ final class ReceiptReaderTests: XCTestCase {
             write("100.00", x: 630, y: 740, size: 40)
         }
         let lines = ReceiptReader.printedLines(in: photo)
-        let reading = ReceiptReader.interpret(lines)
+        let reading = ReceiptReader.interpret(lines, today: "2026-12-29", monthFirst: false)
 
         if let folder = ProcessInfo.processInfo.environment["SAMPLE_DIR"], !folder.isEmpty {
             let base = URL(fileURLWithPath: folder)
             try photo.jpegData(compressionQuality: 0.8)?.write(to: base.appendingPathComponent("receipt-to-read.jpg"))
             let amount = reading.amount.map { "\($0)" } ?? "none"
-            let report = "Text recognition read \(lines.count) pieces: \(lines.map(\.text))\ncompany: \(reading.company ?? "none"), amount: \(amount)"
+            let report = "Text recognition read \(lines.count) pieces: \(lines.map(\.text))\ncompany: \(reading.company ?? "none"), amount: \(amount), date: \(reading.date ?? "none")"
             try Data(report.utf8).write(to: base.appendingPathComponent("receipt-read.txt"))
         }
 
@@ -290,6 +347,7 @@ final class ReceiptReaderTests: XCTestCase {
         #else
         XCTAssertEqual(reading.company, "Pick N Pay")
         XCTAssertEqual(reading.amount, Decimal(string: "51.49"))
+        XCTAssertEqual(reading.date, "2026-12-25")
         #endif
     }
 }

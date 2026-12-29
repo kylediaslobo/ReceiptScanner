@@ -233,7 +233,7 @@ struct ReceiptListView: View {
             Text("Scan your first receipt")
                 .font(.headline)
                 .foregroundStyle(Theme.onGround)
-            Text("Take a photo, pick the date and say what it was for. The company and amount are read from the photo when they can be.")
+            Text("Take a photo and say what it was for. The date, company and amount are read from the photo when they can be.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.onGroundMuted)
                 .multilineTextAlignment(.center)
