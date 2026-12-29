@@ -1,8 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-// Nightly retention job, triggered by pg_cron (see migration 20261028000001).
-// Deletes receipt photos older than a month and clears them from their receipts.
-// Receipt details older than a year are deleted by a SQL job, not here.
+// Nightly housekeeping, triggered by pg_cron (see migration 20261028000001).
+// Deletes the photos that expired_receipt_images() lists. Since migration 20261229000000 those
+// are only photos no receipt points to, once a week old: nothing a person saved is deleted here.
 
 const BUCKET = "receipt-images";
 const BATCH = 100;

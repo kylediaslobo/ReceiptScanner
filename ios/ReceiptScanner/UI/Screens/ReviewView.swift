@@ -20,6 +20,8 @@ final class ReviewModel: ObservableObject {
     @Published private(set) var localPhoto: UIImage?
     /// True while `localPhoto` is the cropped version.
     @Published private(set) var cropped = false
+    /// The fields that were filled in from the print on the photo, e.g. ["company", "amount"].
+    @Published private(set) var readFromPhoto: [String] = []
 
     /// The photo exactly as it was taken.
     private let originalPhoto: UIImage?
@@ -48,7 +50,8 @@ final class ReviewModel: ObservableObject {
             // Show progress from the first frame instead of flashing an empty form.
             working = "Loading receipt…"
         } else {
-            // A new receipt starts blank apart from the claimant's name. Every value is typed in.
+            // A new receipt starts with the claimant's name. The company and amount are read off
+            // the photo when they can be; everything else is typed in.
             draft = ReceiptDraft(names: defaultNames, imagePath: path)
         }
     }
@@ -66,6 +69,25 @@ final class ReviewModel: ObservableObject {
         await load()
         await pastValues
         await crop
+        await readPhoto()
+    }
+
+    /// Fills in the company and the amount from the print on the photo, where they can be made
+    /// out and haven't been typed already. Runs on the phone; see `ReceiptReader`.
+    private func readPhoto() async {
+        guard !isEdit, let photo = localPhoto else { return }
+        let reading = await ReceiptReader.read(photo, knownCompanies: suggestions.company)
+        guard savedID == nil, !saving else { return }
+        var filled: [String] = []
+        if draft.company.isBlank, let company = reading.company {
+            draft.company = company
+            filled.append("company")
+        }
+        if draft.amount.isBlank, let amount = reading.amount {
+            draft.amount = NSDecimalNumber(decimal: amount).doubleValue.moneyText
+            filled.append("amount")
+        }
+        readFromPhoto = filled
     }
 
     /// Looks for the receipt in the new photo and, if it's found, shows it cut out and straightened.
@@ -266,10 +288,16 @@ struct ReviewView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                     PaperReceipt(draft: draft, editable: true, suggestions: model.suggestions)
+                    if let readNote {
+                        Text(readNote)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.onGround)
+                            .padding(.horizontal, 4)
+                    }
                     Text(
                         model.isEdit
                             ? "Change anything that's wrong, then save."
-                            : "Type in the date and amount from your receipt, then what it was for and the company."
+                            : "Pick the date and what it was for. The company and amount are read from the photo when they can be; type them in if not."
                     )
                     .font(.footnote)
                     .foregroundStyle(Theme.onGroundMuted)
@@ -281,6 +309,15 @@ struct ReviewView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
+    }
+
+    /// Says which fields came off the photo, so they get checked. Nil when none did.
+    private var readNote: String? {
+        let fields = model.readFromPhoto
+        if fields.isEmpty { return nil }
+        if fields.count == 1 { return "The \(fields[0]) was read from the photo. Check it before saving." }
+        let list = fields.joined(separator: " and ")
+        return "The \(list) were read from the photo. Check them before saving."
     }
 
     /// The receipt photo above the form, so the date and amount can be copied from it.

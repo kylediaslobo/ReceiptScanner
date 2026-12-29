@@ -1,10 +1,10 @@
 import SwiftUI
+import UIKit
 
-/// Pick the month to export and confirm the name printed on the form, then hand the .xlsx to the share sheet.
+/// Pick the month to export and confirm the name printed on the form, then hand the claim form
+/// (.xlsx) or the month's receipt photos (.pdf) to the share sheet.
 struct ExportSheet: View {
     let months: [MonthGroup]
-    /// Called with the month once its claim form has actually been sent or saved.
-    let onExported: (YearMonth) -> Void
 
     @EnvironmentObject private var app: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -12,10 +12,11 @@ struct ExportSheet: View {
     @State private var selected: YearMonth?
     @State private var sharing: SharedFile?
     @State private var error: String?
+    /// Non-nil while the photos are being fetched for the PDF, e.g. "Fetching photo 3 of 12…".
+    @State private var progress: String?
 
-    init(months: [MonthGroup], fullName: String, onExported: @escaping (YearMonth) -> Void) {
+    init(months: [MonthGroup], fullName: String) {
         self.months = months
-        self.onExported = onExported
         _name = State(initialValue: fullName)
         // Claims usually go in early in the month, for the month just ended.
         let lastMonth = YearMonth(containing: Date()).previous
@@ -63,10 +64,25 @@ struct ExportSheet: View {
 
                     Button("Export to Excel", action: export)
                         .buttonStyle(ActionButtonStyle())
-                        .disabled(name.isBlank || selectedGroup == nil)
+                        .disabled(name.isBlank || selectedGroup == nil || progress != nil)
                         .padding(.top, 18)
 
-                    Text("Opens the share sheet for Mail, Messages or Files. Afterwards you choose to delete that month's receipts or keep them.")
+                    Button(action: exportPhotos) {
+                        HStack(spacing: 10) {
+                            if progress != nil { ProgressView().tint(Theme.onGround) }
+                            Text(progress ?? "Export photos as a PDF")
+                                .font(.body.weight(.semibold))
+                        }
+                        .foregroundStyle(Theme.onGround)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .overlay(Capsule().stroke(Theme.onGroundRule, lineWidth: 1))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(selectedGroup == nil || progress != nil)
+                    .padding(.top, 10)
+
+                    Text("Each opens the share sheet for Mail, Messages or Files. The PDF has one receipt photo to a page. Nothing is deleted when you export.")
                         .font(.footnote)
                         .foregroundStyle(Theme.onGroundMuted)
                         .multilineTextAlignment(.center)
@@ -78,7 +94,7 @@ struct ExportSheet: View {
                 .padding(.bottom, 24)
             }
             .background(Theme.surface)
-            .navigationTitle("Export claim form")
+            .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -89,12 +105,8 @@ struct ExportSheet: View {
         .presentationDetents([.fraction(0.8), .large])
         .presentationDragIndicator(.visible)
         .sheet(item: $sharing) { file in
-            ActivityView(url: file.url) { completed in
+            ActivityView(url: file.url) { _ in
                 sharing = nil
-                if completed, let month = selected {
-                    onExported(month)
-                    dismiss()
-                }
             }
             .presentationDetents([.medium, .large])
         }
@@ -118,7 +130,7 @@ struct ExportSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(group.month.label)
                         .font(.body.weight(isSelected ? .semibold : .regular))
-                    Text("\(group.receipts.count) receipts · \(formatRand(group.total))")
+                    Text("\(group.receipts.count) receipts · \(app.currency.format(group.total))")
                         .font(.subheadline)
                         .foregroundStyle(Theme.onGroundMuted)
                 }
@@ -140,14 +152,63 @@ struct ExportSheet: View {
         let claimant = name.trimmed
         app.setFullName(claimant)
         do {
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("exports", isDirectory: true)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appendingPathComponent(ClaimForm.fileName(for: group.month))
-            try ClaimForm.xlsx(claimant: claimant, month: group.month, receipts: group.receipts).write(to: url, options: .atomic)
+            let data = ClaimForm.xlsx(claimant: claimant, month: group.month, receipts: group.receipts, currency: app.currency)
+            let url = try write(data, named: ClaimForm.fileName(for: group.month))
             error = nil
             sharing = SharedFile(url: url)
         } catch {
             self.error = "The claim form couldn't be written. Try again."
         }
+    }
+
+    /// Fetches the selected month's photos, lays them out as a PDF and opens the share sheet.
+    private func exportPhotos() {
+        guard let group = selectedGroup, progress == nil else { return }
+        let withPhotos = group.receipts
+            .filter { $0.imagePath != nil }
+            .sorted { ($0.expenseDate, $0.createdAt) < ($1.expenseDate, $1.createdAt) }
+        guard !withPhotos.isEmpty else {
+            error = "No photos are saved for \(group.month.label)."
+            return
+        }
+        error = nil
+        let currency = app.currency
+        let api = app.api
+        Task {
+            var pages: [ReceiptPDF.Page] = []
+            var missing = 0
+            for (index, receipt) in withPhotos.enumerated() {
+                progress = "Fetching photo \(index + 1) of \(withPhotos.count)…"
+                var photo: UIImage?
+                if let path = receipt.imagePath, let data = try? await api.downloadImage(path: path) {
+                    photo = UIImage(data: data)
+                }
+                if photo == nil { missing += 1 }
+                pages.append(ReceiptPDF.Page(receipt: receipt, photo: photo))
+            }
+            progress = nil
+
+            guard missing < withPhotos.count else {
+                error = "The photos couldn't be downloaded. Check your connection and try again."
+                return
+            }
+            do {
+                let data = ReceiptPDF.data(title: "Receipt photos \(group.month.label)", pages: pages, currency: currency)
+                let url = try write(data, named: ReceiptPDF.fileName(for: group.month))
+                error = missing == 0 ? nil : "\(missing) of the photos couldn't be downloaded. Their pages say so."
+                sharing = SharedFile(url: url)
+            } catch {
+                self.error = "The PDF couldn't be written. Try again."
+            }
+        }
+    }
+
+    /// Saves an export in the temporary folder, where the share sheet can pick it up.
+    private func write(_ data: Data, named name: String) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("exports", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        try data.write(to: url, options: .atomic)
+        return url
     }
 }

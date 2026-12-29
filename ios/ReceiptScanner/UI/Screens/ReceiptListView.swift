@@ -19,12 +19,28 @@ final class ReceiptListModel: ObservableObject {
         loading = false
     }
 
-    /// Deletes a month's receipts once its claim form has been exported.
+    /// Receipts dated before `month`.
+    func receiptsDated(before month: YearMonth) -> [Receipt] {
+        receipts.filter { ($0.month ?? month) < month }
+    }
+
+    /// Deletes a month's receipts. Their photos are cleared out by the server afterwards.
     func deleteMonth(_ month: YearMonth, api: Supabase) async {
         let count = receipts.filter { $0.month == month }.count
         do {
             try await api.deleteReceipts(in: month)
             message = "Deleted \(count) receipts from \(month.label)"
+        } catch {
+            message = userMessage(for: error)
+        }
+    }
+
+    /// Deletes every receipt dated before `month`.
+    func deleteReceipts(before month: YearMonth, api: Supabase) async {
+        let count = receiptsDated(before: month).count
+        do {
+            try await api.deleteReceipts(before: month)
+            message = "Deleted \(count) receipts from before \(month.label)"
         } catch {
             message = userMessage(for: error)
         }
@@ -42,15 +58,65 @@ struct ReceiptListView: View {
     @State private var pickedPhoto: PhotosPickerItem?
 
     @State private var showExport = false
-    /// Set by the export sheet; once the sheet has closed it becomes `monthToDelete`.
-    @State private var exportedMonth: YearMonth?
+    /// Set from a month heading's menu; shows the "Delete this month?" question.
     @State private var monthToDelete: YearMonth?
+
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(MonthlyReminder.enabledKey) private var reminderOn = true
+    /// The last month the reminder was shown for, as year * 100 + month. 0 until the first run.
+    @AppStorage(MonthlyReminder.lastShownKey) private var reminderShownFor = 0
+    @State private var showReminder = false
 
     @State private var nameOpen = false
     @State private var nameDraft = ""
     @State private var askedForName = false
 
     var body: some View {
+        screen
+            .sheet(isPresented: $showExport) {
+                ExportSheet(months: model.months, fullName: app.fullName)
+            }
+            .alert("Your name", isPresented: $nameOpen) {
+                TextField("Full name", text: $nameDraft)
+                    .textInputAutocapitalization(.words)
+                Button("Save") {
+                    if !nameDraft.isBlank { app.setFullName(nameDraft) }
+                }
+                Button("Later", role: .cancel) {}
+            } message: {
+                Text("As it should appear on the claim form. It also fills in Names on each new receipt.")
+            }
+            .alert(deleteTitle, isPresented: askingToDelete, presenting: monthToDelete) { month in
+                Button("Delete \(count(in: month)) receipts", role: .destructive) {
+                    Task {
+                        await model.deleteMonth(month, api: app.api)
+                        app.dataChanged()
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { month in
+                Text(deleteMessage(for: month))
+            }
+            .alert("It's a new month", isPresented: $showReminder) {
+                Button("Export") {
+                    // Give this message time to close before the export sheet opens.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showExport = true }
+                }
+                Button("Delete \(earlierReceipts.count) receipts", role: .destructive) {
+                    Task {
+                        await model.deleteReceipts(before: thisMonth, api: app.api)
+                        app.dataChanged()
+                    }
+                }
+                Button("Not now", role: .cancel) {}
+            } message: {
+                Text(reminderMessage)
+            }
+    }
+
+    /// The list with its toolbar, the camera and what loads it. The sheets and questions that
+    /// open over it are added in `body`; two shorter chains compile more reliably than one long one.
+    private var screen: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.ground)
@@ -63,7 +129,7 @@ struct ReceiptListView: View {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .disabled(model.receipts.isEmpty)
-                    .accessibilityLabel("Export to Excel")
+                    .accessibilityLabel("Export")
 
                     NavigationLink(value: Route.settings) {
                         Image(systemName: "ellipsis.circle")
@@ -72,7 +138,18 @@ struct ReceiptListView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { scanBar }
-            .task(id: app.dataVersion) { await model.refresh(api: app.api) }
+            .task(id: app.dataVersion) {
+                await model.refresh(api: app.api)
+                remindOncePerMonth()
+            }
+            // Ask to send notifications only once the name question is out of the way.
+            .task(id: app.fullName.isBlank) {
+                if reminderOn, !app.fullName.isBlank { await MonthlyReminder.schedule() }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                // The app may have stayed open in the background past midnight on the last of the month.
+                if phase == .active { remindOncePerMonth() }
+            }
             .onAppear(perform: askForNameOnce)
             .fullScreenCover(isPresented: $showScanner, onDismiss: reviewScannedImage) {
                 ReceiptCamera { image in
@@ -87,32 +164,35 @@ struct ReceiptListView: View {
                 pickedPhoto = nil
                 Task { await reviewPickedPhoto(item) }
             }
-            .sheet(isPresented: $showExport, onDismiss: askAboutExportedMonth) {
-                ExportSheet(months: model.months, fullName: app.fullName) { month in
-                    exportedMonth = month
-                }
-            }
-            .alert("Your name", isPresented: $nameOpen) {
-                TextField("Full name", text: $nameDraft)
-                    .textInputAutocapitalization(.words)
-                Button("Save") {
-                    if !nameDraft.isBlank { app.setFullName(nameDraft) }
-                }
-                Button("Later", role: .cancel) {}
-            } message: {
-                Text("As it should appear on the claim form. Your first name fills in Names on each new receipt.")
-            }
-            .alert(deleteTitle, isPresented: askingToDelete, presenting: monthToDelete) { month in
-                Button("Delete \(count(in: month))", role: .destructive) {
-                    Task {
-                        await model.deleteMonth(month, api: app.api)
-                        app.dataChanged()
-                    }
-                }
-                Button("Keep", role: .cancel) {}
-            } message: { month in
-                Text("\(month.label) has been exported with \(count(in: month)) receipts. Delete them from the app now, or keep them in case you need to export again?")
-            }
+    }
+
+    private func deleteMessage(for month: YearMonth) -> String {
+        "This deletes the \(count(in: month)) receipts dated in \(month.label), and their photos, from your account. "
+            + "Export the claim form and the photos first if you still need them. It can't be undone."
+    }
+
+    private var reminderMessage: String {
+        "You have \(earlierReceipts.count) receipts from before \(thisMonth.label). "
+            + "Export the claim form and photos you still need, then delete them here. "
+            + "Deleting removes the receipts and their photos and can't be undone. Nothing is deleted unless you do it."
+    }
+
+    private var thisMonth: YearMonth { YearMonth(containing: Date()) }
+
+    private var earlierReceipts: [Receipt] { model.receiptsDated(before: thisMonth) }
+
+    /// The monthly reminder inside the app: shown the first time the list is open in a new month,
+    /// if there are receipts from earlier months to deal with.
+    private func remindOncePerMonth() {
+        let now = thisMonth.id
+        if reminderShownFor == 0 {
+            // First run: start counting from this month instead of reminding straight away.
+            reminderShownFor = now
+            return
+        }
+        guard reminderOn, reminderShownFor != now, !model.loading, !nameOpen else { return }
+        reminderShownFor = now
+        if !earlierReceipts.isEmpty { showReminder = true }
     }
 
     @ViewBuilder
@@ -134,7 +214,7 @@ struct ReceiptListView: View {
                             .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
                         }
                     } header: {
-                        MonthHeader(group: group)
+                        MonthHeader(group: group) { monthToDelete = group.month }
                     }
                 }
             }
@@ -153,7 +233,7 @@ struct ReceiptListView: View {
             Text("Scan your first receipt")
                 .font(.headline)
                 .foregroundStyle(Theme.onGround)
-            Text("Take a photo, then type in the date, the amount and what it was for.")
+            Text("Take a photo, pick the date and say what it was for. The company and amount are read from the photo when they can be.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.onGroundMuted)
                 .multilineTextAlignment(.center)
@@ -218,11 +298,6 @@ struct ReceiptListView: View {
         }
     }
 
-    private func askAboutExportedMonth() {
-        monthToDelete = exportedMonth
-        exportedMonth = nil
-    }
-
     /// Ask on first run, so new receipts have a default for Names.
     private func askForNameOnce() {
         guard app.fullName.isBlank, !askedForName else { return }
@@ -234,6 +309,9 @@ struct ReceiptListView: View {
 
 private struct MonthHeader: View {
     let group: MonthGroup
+    let onDelete: () -> Void
+
+    @EnvironmentObject private var app: AppModel
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -241,9 +319,19 @@ private struct MonthHeader: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.onGround)
             Spacer()
-            Text("\(group.receipts.count) · \(formatRand(group.total))")
+            Text("\(group.receipts.count) · \(app.currency.format(group.total))")
                 .font(.footnote)
                 .foregroundStyle(Theme.onGroundMuted)
+            Menu {
+                Button("Delete \(group.month.label)", systemImage: "trash", role: .destructive, action: onDelete)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body)
+                    .foregroundStyle(Theme.link)
+                    .frame(width: 44, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("More for \(group.month.label)")
         }
         .textCase(nil)
         .padding(.horizontal, 20)
@@ -261,6 +349,8 @@ private struct MonthHeader: View {
 private struct ReceiptRow: View {
     let receipt: Receipt
 
+    @EnvironmentObject private var app: AppModel
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -268,7 +358,7 @@ private struct ReceiptRow: View {
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Text(formatRand(receipt.amount))
+                Text(app.currency.format(receipt.amount))
                     .font(ReceiptFont.body.weight(.bold))
             }
             .foregroundStyle(Theme.onGround)

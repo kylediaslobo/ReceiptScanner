@@ -84,11 +84,14 @@ jobs:
               print("Valid .xlsx with", len(archive.namelist()), "parts")
           EOF
 
-      # Whether Vision found the receipt in the tests' made-up photo. The test is skipped, not
+      # Whether Vision found the receipt in the tests' made-up photo, and what it read off one. The test is skipped, not
       # failed, on a simulator that can't run Vision's document model, so say which it was.
       - name: Report the receipt crop
         if: always()
-        run: cat "$RUNNER_TEMP/sample/receipt-crop.txt" 2>/dev/null || echo "The receipt crop test wrote no result"
+        run: |
+          cat "$RUNNER_TEMP/sample/receipt-crop.txt" 2>/dev/null || echo "The receipt crop test wrote no result"
+          echo
+          cat "$RUNNER_TEMP/sample/receipt-read.txt" 2>/dev/null || echo "The receipt reading test wrote no result"
 
       # A claim form and a cropped receipt written by the tests, for checking them without a phone.
       - uses: actions/upload-artifact@v4

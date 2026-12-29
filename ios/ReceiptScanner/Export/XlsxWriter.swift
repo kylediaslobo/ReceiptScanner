@@ -24,9 +24,10 @@ struct XlsxWriter {
         }
 
         /// The format code for the two custom formats; nil for Excel's built-in ones.
-        var code: String? {
+        /// `.rand` is the money format: "R 1,100.00", with whichever currency symbol is given.
+        func code(currencySymbol: String) -> String? {
             switch self {
-            case .rand: return #""R"\ #,##0.00"#
+            case .rand: return "\"\(currencySymbol)\"\\ #,##0.00"
             case .month: return #"mmm\-yy"#
             default: return nil
             }
@@ -67,13 +68,17 @@ struct XlsxWriter {
     }
 
     private let sheetName: String
+    /// Shown in front of amounts.
+    private let currencySymbol: String
     private var rows: [Int: [Int: Cell]] = [:]
     private var rowHeights: [Int: Double] = [:]
     private var columnWidths: [Int: Double] = [:]
     private var merges: [String] = []
 
-    init(sheetName: String) {
+    init(sheetName: String, currencySymbol: String = "R") {
         self.sheetName = sheetName
+        // A quote would end the symbol early in Excel's format code.
+        self.currencySymbol = currencySymbol.replacingOccurrences(of: "\"", with: "")
     }
 
     mutating func set(_ row: Int, _ col: Int, _ value: Value?, _ style: Style = Style()) {
@@ -196,13 +201,13 @@ struct XlsxWriter {
     private func stylesXML(_ styles: [Style]) -> String {
         let fonts = Self.distinct([false] + styles.map(\.bold))
         let borders = Self.distinct([Borders.none] + styles.map(\.borders))
-        let formats = NumberFormat.allCases.filter { $0.code != nil }
+        let formats = NumberFormat.allCases.filter { $0.code(currencySymbol: currencySymbol) != nil }
 
         var xml = Self.xmlHeader
         xml += "<styleSheet xmlns=\"\(Self.mainNS)\">"
         xml += "<numFmts count=\"\(formats.count)\">"
         for format in formats {
-            xml += "<numFmt numFmtId=\"\(format.id)\" formatCode=\"\(Self.escape(format.code ?? ""))\"/>"
+            xml += "<numFmt numFmtId=\"\(format.id)\" formatCode=\"\(Self.escape(format.code(currencySymbol: currencySymbol) ?? ""))\"/>"
         }
         xml += "</numFmts>"
 

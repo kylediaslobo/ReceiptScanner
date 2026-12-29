@@ -34,6 +34,8 @@ enum Theme {
     static let rule = Color(hex: 0xC4C6C3)
     /// Fields that still need filling in, and suggestion chips.
     static let accent = Color(hex: 0x156C33)
+    /// Text boxes on the slip: a shade whiter than the paper, so they read as somewhere to type.
+    static let field = Color(hex: 0xFFFFFF)
 
     // MARK: Actions
 

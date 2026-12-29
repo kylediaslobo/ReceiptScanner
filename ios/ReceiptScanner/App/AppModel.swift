@@ -38,9 +38,11 @@ final class AppModel: ObservableObject {
 
     @Published private(set) var phase: Phase
     @Published private(set) var email: String
-    /// The claimant's name, kept on the device. The full name goes in the form's "Name" box; the
-    /// first name is the default for each receipt's "Names" column.
+    /// The claimant's name, kept on the device. It goes in the form's "Name" box and is the
+    /// default for each receipt's "Names" column.
     @Published private(set) var fullName: String
+    /// The currency amounts are shown in, kept on the device.
+    @Published private(set) var currency: Currency
     /// Non-nil while the review screen is open.
     @Published var review: ReviewInput?
     /// Goes up whenever receipts are saved or deleted, so lists know to reload.
@@ -49,9 +51,11 @@ final class AppModel: ObservableObject {
     let api: Supabase
 
     private static let fullNameKey = "full_name"
+    private static let currencyKey = "currency"
 
     init() {
         fullName = UserDefaults.standard.string(forKey: Self.fullNameKey) ?? ""
+        currency = Currency.withCode(UserDefaults.standard.string(forKey: Self.currencyKey)) ?? Currency.deviceDefault
 
         guard let url = AppConfig.supabaseURL, let key = AppConfig.supabaseAnonKey else {
             api = Supabase(baseURL: URL(string: "https://invalid.invalid")!, anonKey: "")
@@ -100,6 +104,11 @@ final class AppModel: ObservableObject {
     func setFullName(_ value: String) {
         fullName = value.trimmed
         UserDefaults.standard.set(fullName, forKey: Self.fullNameKey)
+    }
+
+    func setCurrency(_ value: Currency) {
+        currency = value
+        UserDefaults.standard.set(value.code, forKey: Self.currencyKey)
     }
 
     /// Call after saving or deleting receipts.

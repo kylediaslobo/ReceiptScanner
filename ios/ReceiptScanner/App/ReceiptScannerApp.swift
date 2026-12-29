@@ -53,7 +53,7 @@ struct HomeView: View {
                 }
         }
         .fullScreenCover(item: $app.review) { input in
-            ReviewView(input: input, api: app.api, defaultNames: app.fullName.firstName)
+            ReviewView(input: input, api: app.api, defaultNames: app.fullName)
         }
     }
 }

@@ -10,7 +10,7 @@ extension Double {
 
 private let posix = Locale(identifier: "en_US_POSIX")
 
-private let randFormatter: NumberFormatter = {
+private let moneyFormatter: NumberFormatter = {
     let formatter = NumberFormatter()
     formatter.locale = Locale(identifier: "en_US")
     formatter.numberStyle = .decimal
@@ -20,19 +20,67 @@ private let randFormatter: NumberFormatter = {
     return formatter
 }()
 
-/// "R 1,100.00", like the claim form's Amount column.
-func formatRand(_ amount: Decimal) -> String {
-    "R " + (randFormatter.string(from: amount as NSDecimalNumber) ?? "\(amount)")
+/// A currency that amounts can be shown in. It only changes the symbol: nothing is converted.
+struct Currency: Hashable, Identifiable {
+    let code: String
+    let symbol: String
+    let name: String
+
+    var id: String { code }
+
+    static let rand = Currency(code: "ZAR", symbol: "R", name: "South African rand")
+
+    static let all: [Currency] = [
+        rand,
+        Currency(code: "USD", symbol: "$", name: "US dollar"),
+        Currency(code: "EUR", symbol: "€", name: "Euro"),
+        Currency(code: "GBP", symbol: "£", name: "British pound"),
+        Currency(code: "AUD", symbol: "A$", name: "Australian dollar"),
+        Currency(code: "CAD", symbol: "C$", name: "Canadian dollar"),
+        Currency(code: "NZD", symbol: "NZ$", name: "New Zealand dollar"),
+        Currency(code: "BWP", symbol: "P", name: "Botswana pula"),
+        Currency(code: "NAD", symbol: "N$", name: "Namibian dollar"),
+        Currency(code: "ZMW", symbol: "K", name: "Zambian kwacha"),
+        Currency(code: "MZN", symbol: "MT", name: "Mozambican metical"),
+        Currency(code: "KES", symbol: "KSh", name: "Kenyan shilling"),
+        Currency(code: "NGN", symbol: "₦", name: "Nigerian naira"),
+        Currency(code: "GHS", symbol: "GH₵", name: "Ghanaian cedi"),
+        Currency(code: "AED", symbol: "AED", name: "UAE dirham"),
+        Currency(code: "INR", symbol: "₹", name: "Indian rupee"),
+        Currency(code: "CHF", symbol: "CHF", name: "Swiss franc"),
+        Currency(code: "SGD", symbol: "S$", name: "Singapore dollar"),
+        Currency(code: "JPY", symbol: "¥", name: "Japanese yen"),
+        Currency(code: "CNY", symbol: "CN¥", name: "Chinese yuan"),
+        Currency(code: "BRL", symbol: "R$", name: "Brazilian real"),
+        Currency(code: "MXN", symbol: "MX$", name: "Mexican peso"),
+    ]
+
+    static func withCode(_ code: String?) -> Currency? {
+        all.first { $0.code == code }
+    }
+
+    /// The currency of the phone's region when it's on the list, otherwise rand.
+    static var deviceDefault: Currency {
+        withCode(Locale.current.currency?.identifier) ?? rand
+    }
+
+    /// "R 1,100.00", like the claim form's Amount column.
+    func format(_ amount: Decimal) -> String {
+        symbol + " " + (moneyFormatter.string(from: amount as NSDecimalNumber) ?? "\(amount)")
+    }
+
+    func format(_ amount: Double) -> String {
+        format(amount.decimal)
+    }
 }
 
-func formatRand(_ amount: Double) -> String {
-    formatRand(amount.decimal)
-}
-
-/// Accepts "1100", "R 1 100.50", "1,100.50", "1,100" and "1100,50".
+/// Accepts "1100", "R 1 100.50", "$1,100.50", "1,100" and "1100,50".
 func parseAmount(_ text: String) -> Decimal? {
     var compact = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    if compact.hasPrefix("R") { compact.removeFirst() }
+    // Drop a currency symbol in front, whichever it is.
+    if let start = compact.firstIndex(where: { $0.isNumber || "+-.,".contains($0) }) {
+        compact = String(compact[start...])
+    }
     compact = compact.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
 
     let normalised: String

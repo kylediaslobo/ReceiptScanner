@@ -1,7 +1,7 @@
 import Foundation
 
 /// One month of receipts as the "Entertainment & Expense Claims" form: same columns, merged cells,
-/// shading, Rand format and formulas as the company's .xls template, with section B, totals,
+/// shading, money format and formulas as the company's .xls template, with section B, totals,
 /// signature and authorisation blocks left for filling in by hand.
 enum ClaimForm {
     // Columns of the claim form.
@@ -17,14 +17,14 @@ enum ClaimForm {
     }
 
     /// The finished form as the bytes of an .xlsx file.
-    static func xlsx(claimant: String, month: YearMonth, receipts: [Receipt]) -> Data {
-        sheet(claimant: claimant, month: month, receipts: receipts).data()
+    static func xlsx(claimant: String, month: YearMonth, receipts: [Receipt], currency: Currency = .rand) -> Data {
+        sheet(claimant: claimant, month: month, receipts: receipts, currency: currency).data()
     }
 
-    static func sheet(claimant: String, month: YearMonth, receipts: [Receipt]) -> XlsxWriter {
+    static func sheet(claimant: String, month: YearMonth, receipts: [Receipt], currency: Currency = .rand) -> XlsxWriter {
         typealias Style = XlsxWriter.Style
 
-        var x = XlsxWriter(sheetName: "Claims \(month.shortLabel)")
+        var x = XlsxWriter(sheetName: "Claims \(month.shortLabel)", currencySymbol: currency.symbol)
         for (col, width) in [10.8, 23.8, 22.8, 14.0, 10.8, 14.0, 13.9, 14.0].enumerated() {
             x.columnWidth(col, width)
         }

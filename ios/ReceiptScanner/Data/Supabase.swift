@@ -177,12 +177,18 @@ actor Supabase {
         _ = try await authed(makeRequest("DELETE", "rest/v1/receipts", query: query))
     }
 
-    /// Deletes every receipt dated in `month`, after it has been exported.
+    /// Deletes every receipt dated in `month`. Their photos are cleared out by the server.
     func deleteReceipts(in month: YearMonth) async throws {
         let query = [
             URLQueryItem(name: "expense_date", value: "gte.\(month.firstDay)"),
             URLQueryItem(name: "expense_date", value: "lte.\(month.lastDay)"),
         ]
+        _ = try await authed(makeRequest("DELETE", "rest/v1/receipts", query: query))
+    }
+
+    /// Deletes every receipt dated before `month`. Their photos are cleared out by the server.
+    func deleteReceipts(before month: YearMonth) async throws {
+        let query = [URLQueryItem(name: "expense_date", value: "lt.\(month.firstDay)")]
         _ = try await authed(makeRequest("DELETE", "rest/v1/receipts", query: query))
     }
 

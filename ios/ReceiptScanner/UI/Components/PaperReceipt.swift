@@ -1,20 +1,22 @@
 import SwiftUI
 
-/// Values from earlier receipts, offered as one-tap chips under the prompted fields.
+/// Values from earlier receipts, offered as one-tap chips beside the prompted fields.
 struct Suggestions: Equatable {
     var natureOfExpense: [String] = []
     var company: [String] = []
 }
 
 /// The receipt drawn as a slip of paper, holding one line of the expense claim form.
-/// With `editable` every value becomes a field; the date opens a calendar.
+/// With `editable` every value becomes a text box; the date opens a calendar.
 struct PaperReceipt: View {
     @Binding var draft: ReceiptDraft
     var editable: Bool
     var suggestions = Suggestions()
 
+    @EnvironmentObject private var app: AppModel
+
     private enum Field: Hashable {
-        case nature, company, names, amount
+        case nature, company, names, description, amount
     }
 
     @FocusState private var focus: Field?
@@ -33,12 +35,15 @@ struct PaperReceipt: View {
             dateRow
 
             label("Nature of expense")
-            field("What was it for? e.g. Supper", text: $draft.natureOfExpense, focus: .nature, multiline: true)
             if editable {
-                SuggestionChips(current: draft.natureOfExpense, options: suggestions.natureOfExpense) {
+                // The frequently used ones, one tap each. Anything else goes in the box below.
+                SuggestionChips(current: draft.natureOfExpense, options: suggestions.natureOfExpense, filterAsTyped: false) {
                     draft.natureOfExpense = $0
+                    focus = nil
                 }
+                .padding(.bottom, 8)
             }
+            field("Or type something else", text: $draft.natureOfExpense, focus: .nature, multiline: true)
 
             label("Company")
             field("Which company?", text: $draft.company, focus: .company, capitalization: .words)
@@ -50,6 +55,11 @@ struct PaperReceipt: View {
 
             label("Names")
             field("Who was there? e.g. Pedro/Victor", text: $draft.names, focus: .names, capitalization: .words)
+
+            if editable || !draft.description.isBlank {
+                label("Description")
+                field("Why was it needed? (optional)", text: $draft.description, focus: .description, multiline: true)
+            }
 
             DashedDivider()
 
@@ -102,7 +112,7 @@ struct PaperReceipt: View {
         }
     }
 
-    /// A borderless text field in receipt type. Read-only mode renders plain text and hides empty values.
+    /// A text box in receipt type. Read-only mode renders plain text and hides empty values.
     @ViewBuilder
     private func field(
         _ prompt: String,
@@ -118,6 +128,7 @@ struct PaperReceipt: View {
                 .textInputAutocapitalization(capitalization)
                 .focused($focus, equals: field)
                 .frame(minHeight: 28)
+                .modifier(PaperBox())
         } else if !text.wrappedValue.isBlank {
             Text(text.wrappedValue)
                 .font(ReceiptFont.body)
@@ -130,17 +141,29 @@ struct PaperReceipt: View {
             Text("AMOUNT")
             Spacer(minLength: 12)
             if editable {
-                Text("R ").foregroundStyle(Theme.inkMuted)
+                Text(app.currency.symbol + " ").foregroundStyle(Theme.inkMuted)
                 TextField("", text: $draft.amount, prompt: Text("0.00").foregroundColor(Theme.accent))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .focused($focus, equals: .amount)
-                    .frame(width: 130)
+                    .frame(width: 120, height: 28)
+                    .modifier(PaperBox())
             } else {
-                Text(parseAmount(draft.amount).map { formatRand($0) } ?? draft.amount)
+                Text(parseAmount(draft.amount).map { app.currency.format($0) } ?? draft.amount)
             }
         }
         .font(ReceiptFont.total)
+    }
+}
+
+/// The outline that makes a field on the slip look like somewhere to type.
+private struct PaperBox: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Theme.field, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.rule, lineWidth: 1))
     }
 }
 
@@ -162,16 +185,25 @@ struct DashedDivider: View {
     }
 }
 
-/// Earlier values that match what's typed so far. Hidden once the field holds one exactly.
+/// Earlier values as one-tap chips.
+///
+/// With `filterAsTyped` they narrow to what matches the text so far and hide once the field holds
+/// one exactly. Without it the most used ones always show, and the one in the field is filled in.
 private struct SuggestionChips: View {
     let current: String
     let options: [String]
+    var filterAsTyped = true
     let onPick: (String) -> Void
 
     private var matches: [String] {
+        guard filterAsTyped else { return Array(options.prefix(8)) }
         let typed = current.trimmed
-        if options.contains(where: { $0.caseInsensitiveCompare(typed) == .orderedSame }) { return [] }
+        if options.contains(where: { isChosen($0) }) { return [] }
         return Array(options.filter { typed.isEmpty || $0.localizedCaseInsensitiveContains(typed) }.prefix(8))
+    }
+
+    private func isChosen(_ option: String) -> Bool {
+        option.caseInsensitiveCompare(current.trimmed) == .orderedSame
     }
 
     var body: some View {
@@ -183,13 +215,15 @@ private struct SuggestionChips: View {
                     } label: {
                         Text(option)
                             .font(ReceiptFont.small)
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(isChosen(option) ? Theme.paper : Theme.accent)
                             .padding(.horizontal, 14)
                             .frame(minHeight: 38)
-                            .overlay(Capsule().stroke(Theme.rule, lineWidth: 1))
+                            .background(isChosen(option) ? Theme.accent : Color.clear, in: Capsule())
+                            .overlay(Capsule().stroke(isChosen(option) ? Theme.accent : Theme.rule, lineWidth: 1))
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isChosen(option) ? .isSelected : [])
                 }
             }
             .padding(.top, 6)

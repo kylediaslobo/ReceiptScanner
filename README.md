@@ -37,8 +37,8 @@ The script signs the Supabase CLI in through your browser, creates the tables, t
 | Anyone can create an account with an email and a password of 8 or more characters | `[auth]` in `supabase/config.toml` |
 | One account per email | Supabase Auth refuses a second account with the same email |
 | Each IP address gets about 30 sign-in attempts and 30 sign-up attempts straight away, then 10 of each every 5 minutes. Measured on the live project; the first 30 are fixed by Supabase. | `token_refresh` (sign-in) and `sign_in_sign_ups` (sign-up) under `[auth.rate_limit]` in `supabase/config.toml` |
-| Receipt photos are deleted after a month | The `cleanup-images` function, run nightly by `pg_cron` |
-| Receipt details are deleted a year after they were saved | A nightly SQL job, in the `accounts_and_retention` migration |
+| Receipts and their photos are kept until the person deletes them | The app: a month's menu on the list, and a reminder on the 1st of each month. Nothing is deleted on a timer. |
+| A photo no receipt points to (the receipt was deleted, or never saved) is removed once it is a week old | The `cleanup-images` function, run nightly by `pg_cron`; see the `description_and_manual_deletion` migration |
 | A person only sees their own receipts and photos | Row level security, in the `init` migration |
 
 Email confirmation is off. Supabase's built-in email only delivers to members of the project's own team, so confirming new accounts and resetting passwords both need a custom email sender (SMTP) added first.
@@ -65,7 +65,7 @@ The workflow builds the APK and attaches it to a GitHub Release. The install lin
 
 The iPhone version is called **SlipHappens** and lives in `ios/`. It is written in SwiftUI with no third-party packages and uses the same Supabase project and claim form as the Android app.
 
-It doesn't read receipts with AI. You take the photo and type in the date and amount yourself, so a scan costs nothing and the app can be free for anyone. It never calls the `extract-receipt` function.
+It doesn't read receipts with AI. Apple's on-device text recognition reads the print, and plain rules in `ios/ReceiptScanner/Camera/ReceiptReader.swift` pick out the company and the total as a first guess to check; the date, what it was for and an optional description are typed in. Nothing is sent to a reading service, so a scan costs nothing and the app can be free for anyone. It never calls the `extract-receipt` function.
 
 | Part | What it uses |
 |---|---|
@@ -73,6 +73,8 @@ It doesn't read receipts with AI. You take the photo and type in the date and am
 | Scanning | The system camera, which takes a photo only when you press the shutter. `ios/ReceiptScanner/Camera/ReceiptCrop.swift` then finds the receipt in the photo (Vision), cuts it out and straightens it; the review screen can switch back to the whole photo. (The document scanner was dropped: it took photos by itself whenever it saw a screen or anything rectangular.) The simulator has no camera, so it picks from the photo library instead. |
 | Supabase | Plain `URLSession` calls in `ios/ReceiptScanner/Data/Supabase.swift`; the sign-in is kept in the Keychain |
 | Excel export | `ios/ReceiptScanner/Export/` is a port of the Android writer, shared through the iOS share sheet |
+| Photo export | `ios/ReceiptScanner/Export/ReceiptPDF.swift` puts a month's receipt photos in one PDF, a photo to a page |
+| Currency | Chosen in Settings and kept on the phone. It changes the symbol in the app and on exports; amounts aren't converted. |
 | Colours and type | The dark "Till" scheme, all in `ios/ReceiptScanner/Theme/Theme.swift`; no other file names a colour |
 | Icon | Drawn by `ios/scripts/make-icon.py`; the same mark is drawn in the app by `LogoMark.swift` |
 | Builds | The `iOS build` workflow compiles and tests on a GitHub Mac runner. It doesn't sign or upload yet. |

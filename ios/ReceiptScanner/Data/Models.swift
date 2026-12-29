@@ -11,13 +11,34 @@ struct Receipt: Codable, Identifiable, Hashable {
     let amount: Double
     let imagePath: String?
     let createdAt: String
+    /// The reason for the expense, in the user's words. May be empty.
+    var description = ""
 
     enum CodingKeys: String, CodingKey {
-        case id, company, names, amount
+        case id, company, names, amount, description
         case expenseDate = "expense_date"
         case natureOfExpense = "nature_of_expense"
         case imagePath = "image_path"
         case createdAt = "created_at"
+    }
+}
+
+extension Receipt {
+    /// Written out so that a row without a description still decodes. In an extension, so the
+    /// member-by-member initialiser is kept.
+    init(from decoder: Decoder) throws {
+        let row = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try row.decode(String.self, forKey: .id),
+            expenseDate: try row.decode(String.self, forKey: .expenseDate),
+            natureOfExpense: try row.decode(String.self, forKey: .natureOfExpense),
+            company: try row.decode(String.self, forKey: .company),
+            names: try row.decode(String.self, forKey: .names),
+            amount: try row.decode(Double.self, forKey: .amount),
+            imagePath: try row.decodeIfPresent(String.self, forKey: .imagePath),
+            createdAt: try row.decode(String.self, forKey: .createdAt),
+            description: try row.decodeIfPresent(String.self, forKey: .description) ?? ""
+        )
     }
 }
 

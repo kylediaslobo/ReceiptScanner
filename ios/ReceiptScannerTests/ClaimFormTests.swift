@@ -72,8 +72,14 @@ final class ClaimFormTests: XCTestCase {
     }
 
     func testFormatsRandAndDates() {
-        XCTAssertEqual(formatRand(1100.0), "R 1,100.00")
-        XCTAssertEqual(formatRand(229.9), "R 229.90")
+        XCTAssertEqual(Currency.rand.format(1100.0), "R 1,100.00")
+        XCTAssertEqual(Currency.rand.format(229.9), "R 229.90")
+        XCTAssertEqual(Currency.withCode("USD")?.format(1100.5), "$ 1,100.50")
+        XCTAssertNil(Currency.withCode("XXX"))
+        XCTAssertEqual(Set(Currency.all.map(\.code)).count, Currency.all.count)
+        XCTAssertEqual(parseAmount("$1,100.50"), Decimal(string: "1100.5"))
+        XCTAssertEqual(parseAmount("KSh 250"), Decimal(250))
+        XCTAssertNil(parseAmount("lots"))
         XCTAssertEqual(ISODay.display("2026-10-27"), "27 Oct 2026")
         XCTAssertEqual(ISODay.display("not a date"), "not a date")
         XCTAssertFalse(ISODay.isValid("2026-02-30"))
@@ -101,6 +107,190 @@ final class ClaimFormTests: XCTestCase {
     @MainActor
     func testRanksSuggestionsByUse() {
         XCTAssertEqual(ReviewModel.rankByUse(["Lunch", " Supper", "Supper", "", "Breakfast"]), ["Supper", "Lunch", "Breakfast"])
+    }
+}
+
+final class ReceiptDetailsTests: XCTestCase {
+    func testADescriptionIsSavedAndLimited() throws {
+        var draft = ReceiptDraft(date: "2026-10-14", natureOfExpense: "Supper", company: "Cabstrut", names: "Pedro", amount: "229.90")
+        draft.description = "  Dinner with the client after the site visit  "
+        XCTAssertNil(draft.validate())
+        let sent = try XCTUnwrap(draft.saveParams["p_receipt"] as? [String: Any])
+        XCTAssertEqual(sent["description"] as? String, "Dinner with the client after the site visit")
+
+        draft.description = String(repeating: "x", count: 501)
+        XCTAssertEqual(draft.validate(), "Description is too long")
+        // It's optional.
+        draft.description = ""
+        XCTAssertNil(draft.validate())
+    }
+
+    func testReadsReceiptsWithAndWithoutADescription() throws {
+        let json = """
+        [{"id":"a","expense_date":"2026-10-14","nature_of_expense":"Supper","company":"Cabstrut","names":"Pedro",
+          "amount":229.9,"image_path":null,"created_at":"2026-10-14T12:00:00Z","description":"Client dinner"},
+         {"id":"b","expense_date":"2026-10-15","nature_of_expense":"Lunch","company":"Cabstrut","names":"Pedro",
+          "amount":100,"image_path":"u/p.jpg","created_at":"2026-10-15T12:00:00Z"}]
+        """
+        let rows = try JSONDecoder().decode([Receipt].self, from: Data(json.utf8))
+        XCTAssertEqual(rows.map(\.description), ["Client dinner", ""])
+        XCTAssertEqual(rows[0].draft.description, "Client dinner")
+        XCTAssertEqual(rows[1].imagePath, "u/p.jpg")
+        XCTAssertNil(rows[0].imagePath)
+    }
+
+    func testTheClaimFormUsesTheChosenCurrency() throws {
+        let month = YearMonth(year: 2026, month: 10)
+        let one = [Receipt(id: "a", expenseDate: "2026-10-14", natureOfExpense: "Supper", company: "Cabstrut", names: "Pedro", amount: 229.9, imagePath: nil, createdAt: "2026-10-14T12:00:00Z")]
+        // The .xlsx is zipped without compression, so its text can be searched as it is.
+        let inRand = String(decoding: ClaimForm.xlsx(claimant: "Pedro", month: month, receipts: one), as: UTF8.self)
+        XCTAssertTrue(inRand.contains("&quot;R&quot;\\ #,##0.00"))
+        let dollar = try XCTUnwrap(Currency.withCode("USD"))
+        let inDollars = String(decoding: ClaimForm.xlsx(claimant: "Pedro", month: month, receipts: one, currency: dollar), as: UTF8.self)
+        XCTAssertTrue(inDollars.contains("&quot;$&quot;\\ #,##0.00"))
+        XCTAssertFalse(inDollars.contains("&quot;R&quot;"))
+    }
+
+    func testPutsReceiptPhotosInAPDF() throws {
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 900)).image { context in
+            UIColor(white: 0.9, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 600, height: 900))
+            UIColor(white: 0.2, alpha: 1).setFill()
+            for row in 0..<12 { context.fill(CGRect(x: 60, y: 80 + row * 60, width: 480 - (row % 3) * 90, height: 14)) }
+        }
+        var first = Receipt(id: "a", expenseDate: "2026-10-14", natureOfExpense: "Supper", company: "Cabstrut", names: "Pedro/Victor", amount: 229.9, imagePath: "u/a.jpg", createdAt: "2026-10-14T12:00:00Z")
+        first.description = "Dinner with the client after the site visit"
+        let second = Receipt(id: "b", expenseDate: "2026-10-15", natureOfExpense: "Lunch", company: "HellermannTyton", names: "Pedro", amount: 100, imagePath: "u/b.jpg", createdAt: "2026-10-15T12:00:00Z")
+        let pages = [ReceiptPDF.Page(receipt: first, photo: photo), ReceiptPDF.Page(receipt: second, photo: nil)]
+
+        let data = ReceiptPDF.data(title: "Receipt photos October 2026", pages: pages, currency: .rand)
+        XCTAssertEqual(Array(data.prefix(4)), Array("%PDF".utf8))
+        let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
+        XCTAssertEqual(CGPDFDocument(provider)?.numberOfPages, 2)
+        XCTAssertEqual(ReceiptPDF.fileName(for: YearMonth(year: 2026, month: 10)), "Receipt photos Oct 2026.pdf")
+
+        if let folder = ProcessInfo.processInfo.environment["SAMPLE_DIR"], !folder.isEmpty {
+            try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent("sample-receipt-photos.pdf"))
+        }
+    }
+}
+
+final class ReceiptReaderTests: XCTestCase {
+    /// A piece of print at a place on the receipt. `top` is counted from the top, 0 to 1.
+    private func line(_ text: String, left: CGFloat = 0.1, top: CGFloat, width: CGFloat = 0.8, height: CGFloat = 0.02) -> PrintedLine {
+        PrintedLine(text: text, box: CGRect(x: left, y: 1 - top - height, width: width, height: height))
+    }
+
+    private var tillSlip: [PrintedLine] {
+        [
+            line("PICK N PAY", left: 0.3, top: 0.04, width: 0.4, height: 0.04),
+            line("Family Store Sandton", top: 0.10),
+            line("TAX INVOICE", top: 0.13),
+            line("VAT No 4123456789", top: 0.16),
+            line("Tel 011 555 1234", top: 0.19),
+            line("14.10.2026 12:30", top: 0.22),
+            line("Milk 2L          32.99", top: 0.30),
+            line("Bread            18.50", top: 0.33),
+            line("SUBTOTAL         51.49", top: 0.40),
+            line("VAT 15.00%        6.72", top: 0.43),
+            // The label and its figure read as two pieces on the same row.
+            line("TOTAL", left: 0.1, top: 0.48, width: 0.2),
+            line("58.21", left: 0.7, top: 0.481, width: 0.15),
+            line("CASH TENDERED   100.00", top: 0.53),
+            line("CHANGE           41.79", top: 0.56),
+            line("THANK YOU FOR SHOPPING", top: 0.70),
+        ]
+    }
+
+    func testFindsMoneyButNotPercentagesOrDates() {
+        XCTAssertEqual(ReceiptReader.amounts(in: "TOTAL R 1 250.00"), [Decimal(1250)])
+        XCTAssertEqual(ReceiptReader.amounts(in: "2 x 45.00   90.00"), [Decimal(45), Decimal(90)])
+        XCTAssertEqual(ReceiptReader.amounts(in: "Total 229,90"), [Decimal(string: "229.9")])
+        XCTAssertEqual(ReceiptReader.amounts(in: "VAT 15.00%"), [])
+        XCTAssertEqual(ReceiptReader.amounts(in: "14.10.2026 12:30"), [])
+        XCTAssertEqual(ReceiptReader.amounts(in: "Tel 011 555 1234"), [])
+    }
+
+    func testReadsTheCompanyAndTotalOffATillSlip() {
+        let reading = ReceiptReader.interpret(tillSlip)
+        XCTAssertEqual(reading.company, "Pick N Pay")
+        XCTAssertEqual(reading.amount, Decimal(string: "58.21"))
+    }
+
+    func testPrefersACompanyClaimedBefore() {
+        let lines = [
+            line("TAX INVOICE", top: 0.05),
+            line("HELLERMANNTYTON (PTY) LTD", top: 0.10),
+            line("TOTAL DUE R 1 250.00", top: 0.50),
+            line("Amount tendered 1 300.00", top: 0.55),
+        ]
+        let reading = ReceiptReader.interpret(lines, knownCompanies: ["Cabstrut", "HellermannTyton"])
+        XCTAssertEqual(reading.company, "HellermannTyton")
+        XCTAssertEqual(reading.amount, Decimal(1250))
+        // Without the history it takes the line as printed.
+        XCTAssertEqual(ReceiptReader.interpret(lines).company?.hasPrefix("Hellermanntyton"), true)
+    }
+
+    func testFallsBackToTheLargestFigureThatIsNotPayment() {
+        let lines = [
+            line("The Daily Grind", top: 0.05),
+            line("Coffee   35.00", top: 0.30),
+            line("Muffin   28.00", top: 0.33),
+            line("63.00", top: 0.40),
+            line("CASH    100.00", top: 0.45),
+        ]
+        let reading = ReceiptReader.interpret(lines)
+        XCTAssertEqual(reading.company, "The Daily Grind")
+        XCTAssertEqual(reading.amount, Decimal(63))
+    }
+
+    func testGivesNothingWhenThereIsNothingToRead() {
+        XCTAssertEqual(ReceiptReader.interpret([]), ReceiptReading(company: nil, amount: nil))
+        XCTAssertNil(ReceiptReader.interpret([line("4123456789", top: 0.1)]).company)
+    }
+
+    /// The real thing: Apple's text recognition reading a made-up slip. What it read is written
+    /// down for the build to show. It isn't judged on a simulator, where Vision can't be trusted.
+    func testReportsWhatTextRecognitionReads() throws {
+        let size = CGSize(width: 900, height: 1300)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let photo = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            func write(_ text: String, x: CGFloat, y: CGFloat, size: CGFloat) {
+                let font = UIFont.monospacedSystemFont(ofSize: size, weight: .semibold)
+                NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.black]).draw(at: CGPoint(x: x, y: y))
+            }
+            write("PICK N PAY", x: 250, y: 60, size: 64)
+            write("TAX INVOICE", x: 310, y: 170, size: 36)
+            write("Milk 2L", x: 80, y: 400, size: 40)
+            write("32.99", x: 660, y: 400, size: 40)
+            write("Bread", x: 80, y: 470, size: 40)
+            write("18.50", x: 660, y: 470, size: 40)
+            write("TOTAL", x: 80, y: 640, size: 48)
+            write("51.49", x: 640, y: 640, size: 48)
+            write("CASH", x: 80, y: 740, size: 40)
+            write("100.00", x: 630, y: 740, size: 40)
+        }
+        let lines = ReceiptReader.printedLines(in: photo)
+        let reading = ReceiptReader.interpret(lines)
+
+        if let folder = ProcessInfo.processInfo.environment["SAMPLE_DIR"], !folder.isEmpty {
+            let base = URL(fileURLWithPath: folder)
+            try photo.jpegData(compressionQuality: 0.8)?.write(to: base.appendingPathComponent("receipt-to-read.jpg"))
+            let amount = reading.amount.map { "\($0)" } ?? "none"
+            let report = "Text recognition read \(lines.count) pieces: \(lines.map(\.text))\ncompany: \(reading.company ?? "none"), amount: \(amount)"
+            try Data(report.utf8).write(to: base.appendingPathComponent("receipt-read.txt"))
+        }
+
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Reported only on a simulator; see receipt-read.txt")
+        #else
+        XCTAssertEqual(reading.company, "Pick N Pay")
+        XCTAssertEqual(reading.amount, Decimal(string: "51.49"))
+        #endif
     }
 }
 
