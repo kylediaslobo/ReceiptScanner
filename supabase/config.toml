@@ -432,6 +432,10 @@ verify_jwt = true
 [functions.delete-account]
 verify_jwt = true
 
+# Records a plan for the signed-in user once Apple's signature on the purchase checks out.
+[functions.register-plan]
+verify_jwt = true
+
 # Called by pg_cron, not by users. It checks the x-cleanup-secret header itself, against Vault.
 [functions.cleanup-images]
 verify_jwt = false

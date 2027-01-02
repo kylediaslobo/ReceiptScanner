@@ -46,7 +46,7 @@ $SB config push
 # extract-receipt is left out on purpose. With sign-ups open, any account could call it and
 # spend the Anthropic key. The iPhone app doesn't use it.
 echo "5/6  Deploying the cleanup-images and delete-account functions"
-$SB functions deploy cleanup-images delete-account
+$SB functions deploy cleanup-images delete-account register-plan
 
 echo "6/6  Writing the project's address and public key into $PROPS"
 [ -f "$PROPS" ] || cp local.properties.example "$PROPS"

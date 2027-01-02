@@ -55,7 +55,7 @@ PRIVATE BY DESIGN
 Receipts are read by the iPhone itself, not sent to an AI service. There are no adverts, no tracking and no analytics.
 
 THE PLAN
-SlipHappens Yearly is one subscription. The first month is a free trial; after that it is R49.99 a year in South Africa, or the price shown in your currency. It renews each year until you cancel, and you can cancel at any time in your App Store account, at least a day before it renews. Without the plan you can still see, export and delete the receipts you have saved.
+SlipHappens Yearly is one subscription. The first month is a free trial; after that it is R49.99 a year in South Africa, or the price shown in your currency. It renews each year until you cancel, and you can cancel at any time in your App Store account, at least a day before it renews. The app needs the plan or its free trial to open. If the plan lapses, the receipts you have saved are kept and are there again as soon as it is active.
 
 Terms of use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 Privacy policy: https://kylediaslobo.github.io/ReceiptScanner/privacy.html
@@ -75,7 +75,7 @@ Privacy policy: https://kylediaslobo.github.io/ReceiptScanner/privacy.html
 | Display name | SlipHappens Yearly |
 | Description | Scan, add and edit receipts |
 | Review screenshot | `store/screenshots/medium/6-plan.png` |
-| Review notes | The plan screen opens when someone without the plan taps "Scan a receipt", and from Settings > Plan. |
+| Review notes | The plan screen is the first screen after signing in for an account without the plan. It is also under Settings > Plan. |
 
 ## App Privacy answers
 
@@ -89,6 +89,7 @@ Each type is linked to the user. This matches `ios/ReceiptScanner/PrivacyInfo.xc
 | Financial Info: Other Financial Info | Receipt amounts, companies and dates |
 | User Content: Photos or Videos | The receipt photos |
 | Identifiers: User ID | The account's ID, which receipts and photos are filed under |
+| Purchases: Purchase History | Whether the account has the yearly plan: Apple's transaction number and the date it runs until |
 
 ## Notes for App Review
 
@@ -100,7 +101,7 @@ To try the main flow: on the receipts list tap the camera button, photograph any
 
 The date, the amount and the place it was bought are read from the photo on the device with Apple's Vision framework. No third-party AI or OCR service is used.
 
-The plan: adding or changing receipts needs the SlipHappens Yearly subscription (one month free, then yearly). Tap "Scan a receipt" without the plan and the plan screen opens; it is also under Settings > Plan, with Restore purchases and links to the terms and privacy policy. Without the plan, saved receipts can still be seen, exported and deleted.
+The plan: the app needs the SlipHappens Yearly subscription (one month free, then yearly). After signing in without the plan, the plan screen is shown first: start the free trial there and the app opens. That screen also has Restore purchases, links to the terms and privacy policy, Sign out and Delete account. The plan is also under Settings > Plan. The purchase is verified on our server from Apple's signed transaction.
 
 Account deletion: Settings > Delete account. It removes the account, its receipts and its photos immediately.
 

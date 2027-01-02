@@ -50,6 +50,10 @@ final class PlanTests: XCTestCase {
         let written = day.formatted(date: .long, time: .omitted)
 
         XCTAssertEqual(PlanState.inactive.name, "No plan")
+        XCTAssertEqual(
+            PlanState.inactive.detail,
+            "SlipHappens needs the yearly plan. Your saved receipts are kept and open again once it is active."
+        )
         XCTAssertEqual(PlanState.active(expires: day, inFreeTrial: true, willRenew: true).name, "Free trial")
         XCTAssertEqual(PlanState.active(expires: day, inFreeTrial: false, willRenew: true).name, "Yearly plan")
 
@@ -80,6 +84,19 @@ final class PlanTests: XCTestCase {
         XCTAssertEqual(AppModel.savedName(for: "alex@example.com", in: defaults), "Alex Morgan")
         XCTAssertEqual(AppModel.savedName(for: " Sam@Example.com ", in: defaults), "Sam Lee")
         XCTAssertEqual(AppModel.savedName(for: "", in: defaults), "")
+    }
+
+    func testExplainsARefusalFromTheDatabase() {
+        let refused = HTTPError(
+            status: 403,
+            body: Data(#"{"code":"42501","message":"new row violates row-level security policy for table \"receipts\""}"#.utf8)
+        )
+        XCTAssertEqual(
+            refused.userMessage,
+            "Your plan couldn't be confirmed, so that didn't go through. Close SlipHappens, open it again, and try once more."
+        )
+        let other = HTTPError(status: 400, body: Data(#"{"message":"That date isn't valid"}"#.utf8))
+        XCTAssertEqual(other.userMessage, "That date isn't valid")
     }
 
     @MainActor

@@ -48,7 +48,7 @@ struct PlanOffer: Equatable {
     }
 }
 
-/// Whether this person may add receipts: through the yearly plan on their Apple ID, or because
+/// Whether this person may use the app: through the yearly plan on their Apple ID, or because
 /// their SlipHappens account has been given free access.
 enum PlanState: Equatable {
     /// Not yet asked the App Store.
@@ -82,7 +82,7 @@ enum PlanState: Equatable {
         case .checking:
             return "Asking the App Store about your plan."
         case .inactive:
-            return "Without the plan you can still see, export and delete your receipts. Adding or changing receipts needs the plan."
+            return "SlipHappens needs the yearly plan. Your saved receipts are kept and open again once it is active."
         case .active(let expires, let inFreeTrial, let willRenew):
             guard let expires else { return "Your plan is active." }
             let day = expires.formatted(date: .long, time: .omitted)
@@ -97,8 +97,10 @@ enum PlanState: Equatable {
 }
 
 /// The paid plan: one yearly subscription bought through the App Store. The plan belongs to the
-/// Apple ID, not to the SlipHappens account, so it is checked on the phone and the server never
-/// hears about it. A few accounts are let in without it; that list is kept on the server.
+/// Apple ID, so the phone reads it from StoreKit and then shows the server Apple's signed copy
+/// of the purchase. The server checks the signature itself and serves the account only while
+/// that plan runs, so nothing here can be faked from the phone. A few accounts are let in
+/// without a plan; that list is kept on the server too.
 @MainActor
 final class PlanStore: ObservableObject {
     /// The subscription's Product ID in App Store Connect.
@@ -109,6 +111,8 @@ final class PlanStore: ObservableObject {
     @Published private(set) var offer: PlanOffer?
     /// True when the App Store couldn't be asked for the plan's price.
     @Published private(set) var offerUnavailable = false
+    /// Set when this Apple ID has the plan but the server wouldn't confirm it.
+    @Published private(set) var problem: String?
 
     private var product: Product?
     private var updates: Task<Void, Never>?
@@ -117,6 +121,27 @@ final class PlanStore: ObservableObject {
     /// Whether the signed-in account is on the free-access list.
     private var freeAccess = false
     private var freeAccessCheck: Task<Void, Never>?
+    private var freeAccessPending = false
+
+    /// Where showing the purchase to the server has got to.
+    private enum Registration {
+        case notStarted, pending, confirmed
+        /// The server couldn't be reached. Nothing else will work without a connection either.
+        case unreachable
+        case refused
+    }
+
+    private var registration = Registration.notStarted
+    /// The signed-in account, lowercased. Nil when nobody is signed in.
+    private var account: String?
+    /// Apple's signed copy of the current purchase, as StoreKit holds it.
+    private var signedPurchase: String?
+    /// Sends a signed purchase to the server for the signed-in account.
+    private var register: ((String) async throws -> Void)?
+    /// The account and purchase the server last confirmed, and the pair now being sent.
+    private var confirmedKey: String?
+    private var sendingKey: String?
+    private var sending: Task<Void, Never>?
     /// A plan that never asks the App Store. Used by the tests.
     private let fixed: Bool
 
@@ -144,41 +169,131 @@ final class PlanStore: ObservableObject {
     /// The account whose free access was last confirmed, so it still holds with no signal.
     private static let freeAccessKey = "free_access_account"
 
-    /// Call when an account is signed in. `ask` puts the question to the server; until it
-    /// answers, the last answer for this account stands. Pass nil once nobody is signed in.
-    func setAccount(_ email: String?, ask: (() async throws -> Bool)? = nil) {
+    /// Call when an account is signed in. `ask` puts the free-access question to the server;
+    /// until it answers, the last answer for this account stands. `register` shows the server
+    /// a signed purchase. Pass nil once nobody is signed in.
+    func setAccount(
+        _ email: String?,
+        ask: (() async throws -> Bool)? = nil,
+        register: ((String) async throws -> Void)? = nil
+    ) {
         guard !fixed else { return }
         freeAccessCheck?.cancel()
         freeAccessCheck = nil
-        let account = email?.lowercased() ?? ""
+        freeAccessPending = false
+        sending?.cancel()
+        sending = nil
+        sendingKey = nil
+        registration = .notStarted
+        problem = nil
+
+        let signedIn = email?.lowercased() ?? ""
+        account = signedIn.isEmpty ? nil : signedIn
+        self.register = signedIn.isEmpty ? nil : register
         let remembered = UserDefaults.standard.string(forKey: Self.freeAccessKey)
-        freeAccess = !account.isEmpty && remembered == account
-        settle()
-        guard !account.isEmpty, let ask else { return }
-        freeAccessCheck = Task { [weak self] in
-            // No answer (no signal, say) leaves what was remembered as it is.
-            guard let answer = try? await ask(), !Task.isCancelled, let self else { return }
-            self.freeAccess = answer
-            if answer {
-                UserDefaults.standard.set(account, forKey: Self.freeAccessKey)
-            } else if remembered == account {
-                UserDefaults.standard.removeObject(forKey: Self.freeAccessKey)
+        freeAccess = !signedIn.isEmpty && remembered == signedIn
+
+        if !signedIn.isEmpty, let ask {
+            freeAccessPending = true
+            freeAccessCheck = Task { [weak self] in
+                let answer = try? await ask()
+                guard !Task.isCancelled, let self else { return }
+                self.freeAccessPending = false
+                // No answer (no signal, say) leaves what was remembered as it is.
+                if let answer {
+                    self.freeAccess = answer
+                    if answer {
+                        UserDefaults.standard.set(signedIn, forKey: Self.freeAccessKey)
+                    } else if remembered == signedIn {
+                        UserDefaults.standard.removeObject(forKey: Self.freeAccessKey)
+                    }
+                }
+                self.settle()
             }
-            self.settle()
+        }
+        settle()
+        Task { [weak self] in await self?.showPurchaseToServer() }
+    }
+
+    /// Works out what the person sees from what StoreKit, the free-access list and the server
+    /// have said so far.
+    private func settle() {
+        let wasActive = state.isActive
+        if purchased.isActive {
+            if freeAccess {
+                // Shown as the paid plan it is, so it can still be managed.
+                state = purchased
+            } else {
+                switch registration {
+                case .confirmed, .unreachable:
+                    state = purchased
+                case .notStarted, .pending:
+                    // Someone already in the app stays in it while a renewal is confirmed.
+                    state = wasActive ? purchased : .checking
+                case .refused:
+                    state = .inactive
+                }
+            }
+        } else if freeAccess {
+            state = .complimentary
+        } else if purchased == .checking || freeAccessPending {
+            state = wasActive ? state : .checking
+        } else {
+            state = .inactive
         }
     }
 
-    /// A paid plan is shown as it is, so it can still be managed; otherwise free access counts.
-    private func settle() {
-        state = !purchased.isActive && freeAccess ? .complimentary : purchased
+    /// Sends Apple's signed copy of the purchase to the server, which checks the signature and
+    /// then serves this account until the plan ends. Once per account and purchase.
+    private func showPurchaseToServer() async {
+        guard !fixed, let account, let register, let signedPurchase, purchased.isActive else { return }
+        let key = account + "|" + signedPurchase
+        if confirmedKey == key {
+            registration = .confirmed
+            settle()
+            return
+        }
+        if sendingKey == key, let sending {
+            await sending.value
+            return
+        }
+
+        sendingKey = key
+        registration = .pending
+        problem = nil
+        settle()
+        let task = Task { [weak self] in
+            var outcome = Registration.confirmed
+            do {
+                try await register(signedPurchase)
+            } catch is URLError {
+                outcome = .unreachable
+            } catch {
+                outcome = .refused
+            }
+            guard !Task.isCancelled, let self, self.sendingKey == key else { return }
+            self.sendingKey = nil
+            self.sending = nil
+            self.registration = outcome
+            if outcome == .confirmed { self.confirmedKey = key }
+            self.problem = outcome == .refused
+                ? "This Apple ID has the plan, but our server couldn't confirm it. Check your internet and try again."
+                : nil
+            self.settle()
+        }
+        sending = task
+        await task.value
     }
 
     /// True when the person may add or change receipts. Asks the App Store first if it hasn't
     /// answered yet.
     func isActive() async -> Bool {
-        if state == .checking { await refresh() }
-        // The server may not have said yet whether this account has free access.
-        if !state.isActive { await freeAccessCheck?.value }
+        if purchased == .checking { await refresh() }
+        // The server may not have answered yet about free access or about the purchase.
+        if !state.isActive {
+            await freeAccessCheck?.value
+            await sending?.value
+        }
         return state.isActive
     }
 
@@ -186,18 +301,24 @@ final class PlanStore: ObservableObject {
     func refresh() async {
         guard !fixed else { return }
         var current: Transaction?
+        var signed: String?
         for await entitlement in Transaction.currentEntitlements {
             guard case .verified(let transaction) = entitlement,
                   transaction.productID == Self.productID,
                   transaction.revocationDate == nil
             else { continue }
             current = transaction
+            signed = entitlement.jwsRepresentation
         }
         guard let current else {
             purchased = .inactive
+            signedPurchase = nil
+            registration = .notStarted
+            problem = nil
             settle()
             return
         }
+        signedPurchase = signed
 
         var willRenew = true
         if let group = current.subscriptionGroupID,
@@ -214,6 +335,7 @@ final class PlanStore: ObservableObject {
             willRenew: willRenew
         )
         settle()
+        await showPurchaseToServer()
     }
 
     /// Asks the App Store for the plan's price and whether the free trial is still on offer.

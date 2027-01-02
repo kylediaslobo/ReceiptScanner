@@ -27,6 +27,10 @@ struct HTTPError: Error {
     var userMessage: String {
         // 429 is a rate limit, mostly on sign-in and account creation attempts.
         if status == 429 { return "Too many attempts. Wait a few minutes, then try again." }
+        // The database turns away an account whose plan it hasn't confirmed.
+        if let serverMessage, serverMessage.contains("row-level security") {
+            return "Your plan couldn't be confirmed, so that didn't go through. Close SlipHappens, open it again, and try once more."
+        }
         if let serverMessage { return serverMessage }
         return "The server said no (\(status)). Try again."
     }
@@ -168,6 +172,13 @@ actor Supabase {
     /// Whether the signed-in account may use the app without the paid plan.
     func hasFreeAccess() async throws -> Bool {
         try decode(try await authed(makeRequest("POST", "rest/v1/rpc/has_free_access", body: Data("{}".utf8))))
+    }
+
+    /// Shows the server Apple's signed copy of this Apple ID's plan. The server checks the
+    /// signature and then serves the signed-in account until the plan ends.
+    func registerPlan(signedTransaction: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["transaction": signedTransaction])
+        _ = try await authed(makeRequest("POST", "functions/v1/register-plan", body: body))
     }
 
     // MARK: Receipts

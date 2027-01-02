@@ -16,9 +16,11 @@ struct ReceiptScannerApp: App {
     }
 }
 
-/// Chooses between sign-in and the receipts list, and shows the update notice over either.
+/// Chooses between sign-in, the plan screen and the receipts list, and shows the update notice
+/// over any of them.
 struct RootView: View {
     @EnvironmentObject private var app: AppModel
+    @EnvironmentObject private var plan: PlanStore
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -30,7 +32,16 @@ struct RootView: View {
             case .signedOut:
                 SignInView()
             case .signedIn:
-                HomeView()
+                // The app opens for an account with the plan or with free access. Anyone else
+                // gets the plan screen, with a way to sign out or delete the account.
+                switch plan.state {
+                case .checking:
+                    CheckingPlanView()
+                case .inactive:
+                    PlanView(wall: true)
+                case .active, .complimentary:
+                    HomeView()
+                }
             }
             if let update = app.update {
                 UpdateNotice(update: update)
@@ -41,6 +52,8 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await app.checkForUpdate() }
+                // A plan may have renewed, lapsed or been bought on another device meanwhile.
+                Task { await plan.refresh() }
             }
         }
     }
@@ -69,6 +82,18 @@ struct HomeView: View {
         }
         .sheet(isPresented: $app.showPlan) {
             PlanView()
+        }
+    }
+}
+
+/// Shown for the moment it takes to hear from the App Store and the server about the plan.
+struct CheckingPlanView: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            ProgressView()
+            Text("Checking your plan…")
+                .font(.subheadline)
+                .foregroundStyle(Theme.onGroundMuted)
         }
     }
 }

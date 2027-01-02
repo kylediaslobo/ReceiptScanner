@@ -63,8 +63,7 @@ final class AppModel: ObservableObject {
     private var lastUpdateCheck = Date.distantPast
 
     let api: Supabase
-    /// The paid yearly plan. Adding or changing receipts needs it; seeing, exporting and
-    /// deleting them doesn't.
+    /// The paid yearly plan. The app opens only for an account that has it or has free access.
     let plan: PlanStore
 
     private static let currencyKey = "currency"
@@ -113,9 +112,14 @@ final class AppModel: ObservableObject {
         if saved != nil { checkFreeAccess() }
     }
 
-    /// Asks the server whether the signed-in account may use the app without the paid plan.
+    /// Tells the plan who is signed in, so it can ask the server whether the account has free
+    /// access and show the server this Apple ID's purchase.
     private func checkFreeAccess() {
-        plan.setAccount(email) { [api] in try await api.hasFreeAccess() }
+        plan.setAccount(
+            email,
+            ask: { [api] in try await api.hasFreeAccess() },
+            register: { [api] signed in try await api.registerPlan(signedTransaction: signed) }
+        )
     }
 
     /// A signed-in app talking to `api`, with nothing read from the device. Used by the tests,
@@ -184,7 +188,8 @@ final class AppModel: ObservableObject {
         update = nil
     }
 
-    /// Opens the review screen for someone with the plan, and the plan screen for anyone else.
+    /// Opens the review screen. The app only gets this far with access, so the plan screen here
+    /// is for a plan that lapsed a moment ago.
     func open(_ input: ReviewInput) {
         Task {
             if await plan.isActive() {

@@ -27,6 +27,8 @@ final class SampleBackend: URLProtocol {
                 rows = rows.filter { $0["id"] as? String == id }
             }
             body = (try? JSONSerialization.data(withJSONObject: rows)) ?? body
+        } else if url.path.hasSuffix("/rpc/has_free_access") {
+            body = Data("false".utf8)
         } else if url.path.hasSuffix("/rpc/latest_app_build") {
             body = Data("null".utf8)
         }
@@ -218,7 +220,7 @@ final class ScreenshotTests: XCTestCase {
             fixed: .inactive,
             offer: PlanOffer(price: "R49.99", period: "year", freeTrial: "1 month")
         )
-        show(PlanView().environmentObject(offered))
+        show(PlanView(wall: true).environmentObject(offered))
         try await pause(3)
         try keep("6-plan")
 
