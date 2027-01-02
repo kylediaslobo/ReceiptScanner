@@ -65,7 +65,7 @@ The workflow builds the APK and attaches it to a GitHub Release. The install lin
 
 The iPhone version is called **SlipHappens** and lives in `ios/`. It is written in SwiftUI with no third-party packages and uses the same Supabase project and claim form as the Android app.
 
-It doesn't read receipts with AI. Apple's on-device text recognition reads the print, and plain rules in `ios/ReceiptScanner/Camera/ReceiptReader.swift` pick out the date, the company and the total as a first guess to check; what it was for and an optional description are typed in. Nothing is sent to a reading service, so a scan costs nothing and the app can be free for anyone. It never calls the `extract-receipt` function.
+It doesn't read receipts with AI. Apple's on-device text recognition reads the print, and plain rules in `ios/ReceiptScanner/Camera/ReceiptReader.swift` pick out the date, the company and the total as a first guess to check; what it was for and an optional description are typed in. Nothing is sent to a reading service, so a scan costs nothing to run. Since January 2027 the app is sold as one yearly App Store subscription with a free month (`ios/ReceiptScanner/App/Plan.swift`): adding or changing receipts needs it, while seeing, exporting and deleting them doesn't. The plan is checked on the phone with StoreKit; the server doesn't know about it. It never calls the `extract-receipt` function.
 
 | Part | What it uses |
 |---|---|

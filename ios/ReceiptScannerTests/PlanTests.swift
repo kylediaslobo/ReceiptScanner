@@ -1,0 +1,74 @@
+import StoreKit
+import XCTest
+@testable import ReceiptScanner
+
+/// The wording of the yearly plan: what the plan screen and Settings say about it.
+final class PlanTests: XCTestCase {
+    func testDescribesTheOfferWithAFreeTrial() {
+        let offer = PlanOffer(price: "R49.99", period: "year", freeTrial: "1 month")
+        XCTAssertEqual(offer.headline, "1 month free, then R49.99 a year")
+        XCTAssertEqual(offer.buttonTitle, "Start free trial")
+        XCTAssertEqual(
+            offer.terms,
+            "Free for 1 month. If you don't cancel before the trial ends, the plan costs R49.99 a year and "
+                + "renews automatically until you cancel. Cancel at any time in the App Store, at least a day before it renews."
+        )
+    }
+
+    func testDescribesTheOfferOnceTheTrialIsUsed() {
+        let offer = PlanOffer(price: "R49.99", period: "year", freeTrial: nil)
+        XCTAssertEqual(offer.headline, "R49.99 a year")
+        XCTAssertEqual(offer.buttonTitle, "Subscribe for R49.99 a year")
+        XCTAssertEqual(
+            offer.terms,
+            "The plan costs R49.99 a year and renews automatically until you cancel. "
+                + "Cancel at any time in the App Store, at least a day before it renews."
+        )
+    }
+
+    func testWritesTrialLengths() {
+        XCTAssertEqual(PlanOffer.length(1, .month), "1 month")
+        XCTAssertEqual(PlanOffer.length(7, .day), "7 days")
+        XCTAssertEqual(PlanOffer.length(2, .week), "2 weeks")
+        XCTAssertEqual(PlanOffer.word(.year), "year")
+    }
+
+    func testOnlyAnActivePlanAllowsNewReceipts() {
+        XCTAssertFalse(PlanState.checking.isActive)
+        XCTAssertFalse(PlanState.inactive.isActive)
+        XCTAssertTrue(PlanState.active(expires: nil, inFreeTrial: true, willRenew: true).isActive)
+    }
+
+    func testSaysWhereThePlanStands() {
+        let day = Date(timeIntervalSince1970: 1_800_000_000)
+        let written = day.formatted(date: .long, time: .omitted)
+
+        XCTAssertEqual(PlanState.inactive.name, "No plan")
+        XCTAssertEqual(PlanState.active(expires: day, inFreeTrial: true, willRenew: true).name, "Free trial")
+        XCTAssertEqual(PlanState.active(expires: day, inFreeTrial: false, willRenew: true).name, "Yearly plan")
+
+        XCTAssertEqual(
+            PlanState.active(expires: day, inFreeTrial: true, willRenew: true).detail,
+            "Your free trial runs until \(written). The yearly plan starts then unless you cancel first."
+        )
+        XCTAssertEqual(PlanState.active(expires: day, inFreeTrial: false, willRenew: true).detail, "Renews on \(written).")
+        XCTAssertEqual(
+            PlanState.active(expires: day, inFreeTrial: false, willRenew: false).detail,
+            "Cancelled. You keep the plan until \(written)."
+        )
+        XCTAssertEqual(PlanState.active(expires: nil, inFreeTrial: false, willRenew: true).detail, "Your plan is active.")
+    }
+
+    @MainActor
+    func testAFixedPlanNeverAsksTheAppStore() async {
+        let paid = PlanStore(fixed: .active(expires: nil, inFreeTrial: false, willRenew: true))
+        let unpaid = PlanStore(fixed: .inactive)
+        await paid.refresh()
+        await unpaid.loadOffer()
+        let paidIsActive = await paid.isActive()
+        let unpaidIsActive = await unpaid.isActive()
+        XCTAssertTrue(paidIsActive)
+        XCTAssertFalse(unpaidIsActive)
+        XCTAssertNil(unpaid.offer)
+    }
+}

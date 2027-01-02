@@ -16,6 +16,8 @@ enum AppConfig {
     /// The pages in docs/, served by GitHub Pages. The App Store listing gives the same addresses.
     static let privacyPolicyURL = URL(string: "https://kylediaslobo.github.io/ReceiptScanner/privacy.html")
     static let supportURL = URL(string: "https://kylediaslobo.github.io/ReceiptScanner/")
+    /// Apple's standard licence agreement, which is the app's terms of use.
+    static let termsURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")
 
     static let version = value("CFBundleShortVersionString") ?? "1.0"
 

@@ -8,6 +8,7 @@ struct ReceiptScannerApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(app)
+                .environmentObject(app.plan)
                 .tint(Theme.link)
                 // The Till scheme is dark only: a dark counter with a bright slip on it.
                 .preferredColorScheme(.dark)
@@ -65,6 +66,9 @@ struct HomeView: View {
         }
         .fullScreenCover(item: $app.review) { input in
             ReviewView(input: input, api: app.api, defaultNames: app.fullName)
+        }
+        .sheet(isPresented: $app.showPlan) {
+            PlanView()
         }
     }
 }

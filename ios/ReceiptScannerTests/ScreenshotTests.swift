@@ -155,7 +155,8 @@ final class ScreenshotTests: XCTestCase {
             session: session,
             protocolClasses: [SampleBackend.self]
         )
-        let app = AppModel(api: api, email: session.email, fullName: claimant, currency: .rand)
+        let paid = PlanStore(fixed: .active(expires: nil, inFreeTrial: false, willRenew: true))
+        let app = AppModel(api: api, email: session.email, fullName: claimant, currency: .rand, plan: paid)
 
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = .dark
@@ -164,6 +165,7 @@ final class ScreenshotTests: XCTestCase {
         func show(_ screen: some View) {
             let dressed = screen
                 .environmentObject(app)
+                .environmentObject(app.plan)
                 .tint(Theme.link)
                 .preferredColorScheme(.dark)
             window.rootViewController = UIHostingController(rootView: dressed)
@@ -207,6 +209,16 @@ final class ScreenshotTests: XCTestCase {
         show(NavigationStack { SettingsView() })
         try await pause(3)
         try keep("5-settings")
+
+        // 6. The plan screen, as someone who hasn't started the free trial sees it. App Review
+        // asks for a picture of it with the subscription.
+        let offered = PlanStore(
+            fixed: .inactive,
+            offer: PlanOffer(price: "R49.99", period: "year", freeTrial: "1 month")
+        )
+        show(PlanView().environmentObject(offered))
+        try await pause(3)
+        try keep("6-plan")
 
         let size = window.bounds.size
         let scale = window.traitCollection.displayScale

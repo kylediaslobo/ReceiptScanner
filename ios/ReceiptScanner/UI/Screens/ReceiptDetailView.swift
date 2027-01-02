@@ -30,7 +30,7 @@ struct ReceiptDetailView: View {
                             }
                             .accessibilityLabel("View photo")
                         }
-                        Button("Edit") { app.review = .edit(id: receipt.id) }
+                        Button("Edit") { app.open(.edit(id: receipt.id)) }
                         Button(role: .destructive) {
                             confirmDelete = true
                         } label: {

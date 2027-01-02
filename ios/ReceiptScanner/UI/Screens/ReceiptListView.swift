@@ -50,6 +50,7 @@ final class ReceiptListModel: ObservableObject {
 /// The home screen: receipts grouped by month, with Scan at the bottom.
 struct ReceiptListView: View {
     @EnvironmentObject private var app: AppModel
+    @EnvironmentObject private var plan: PlanStore
     @StateObject private var model = ReceiptListModel()
 
     @State private var showScanner = false
@@ -244,6 +245,12 @@ struct ReceiptListView: View {
     private var scanBar: some View {
         VStack(spacing: 10) {
             ToastLabel(message: $model.message)
+            if plan.state == .inactive {
+                Text("Adding receipts needs the yearly plan. Tap Scan to see it.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.onGroundMuted)
+                    .multilineTextAlignment(.center)
+            }
             Button(action: scan) {
                 Label("Scan a receipt", systemImage: "camera")
             }
@@ -272,11 +279,17 @@ struct ReceiptListView: View {
     }
 
     private func scan() {
-        // The simulator has no camera, so it picks from the photo library instead.
-        if ReceiptCamera.isSupported {
-            showScanner = true
-        } else {
-            showPhotoPicker = true
+        Task {
+            guard await plan.isActive() else {
+                app.showPlan = true
+                return
+            }
+            // The simulator has no camera, so it picks from the photo library instead.
+            if ReceiptCamera.isSupported {
+                showScanner = true
+            } else {
+                showPhotoPicker = true
+            }
         }
     }
 

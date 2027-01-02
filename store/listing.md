@@ -1,7 +1,8 @@
 # App Store listing for SlipHappens
 
 Everything typed into App Store Connect for version 1.0.0, kept here so the next version starts
-from the same text. The screenshots are taken by `ScreenshotTests` when the tests run on GitHub
+from the same text. Since 2 January 2027 the app is a paid yearly plan with a free month; the
+first submission (29 December 2026) was free. The screenshots are taken by `ScreenshotTests` when the tests run on GitHub
 (the `sample-claim-form-ios` artifact, folder `screenshots`).
 
 ## App information
@@ -12,7 +13,9 @@ from the same text. The screenshots are taken by `ScreenshotTests` when the test
 | Subtitle | Receipts to expense claims |
 | Primary category | Business |
 | Secondary category | Finance |
-| Price | Free, all 175 countries and regions |
+| Price | Free to download. In-app subscription: see "The plan" below |
+| Countries | 147: the EU and China mainland are left out |
+| Terms of use | Apple's standard licence agreement (linked at the end of the description) |
 | Apple Silicon Mac | Not available (untested there) |
 | Privacy policy URL | https://kylediaslobo.github.io/ReceiptScanner/privacy.html |
 | Support URL | https://kylediaslobo.github.io/ReceiptScanner/ |
@@ -20,7 +23,7 @@ from the same text. The screenshots are taken by `ScreenshotTests` when the test
 
 ## Promotional text
 
-Photograph a receipt and SlipHappens reads the date, company and amount for you. Export the month as an Excel claim form and a PDF of the photos. Free, with no adverts.
+Photograph a receipt and SlipHappens reads the date, company and amount for you. Export the month as an Excel claim form and a PDF of the photos. First month free, no adverts.
 
 ## Keywords
 
@@ -50,8 +53,27 @@ Sign in on any iPhone and your receipts are there. You decide how long they are 
 PRIVATE BY DESIGN
 Receipts are read by the iPhone itself, not sent to an AI service. There are no adverts, no tracking and no analytics.
 
-FREE
-SlipHappens is free, with no subscription and nothing to buy inside the app.
+THE PLAN
+SlipHappens Yearly is one subscription. The first month is a free trial; after that it is R49.99 a year in South Africa, or the price shown in your currency. It renews each year until you cancel, and you can cancel at any time in your App Store account, at least a day before it renews. Without the plan you can still see, export and delete the receipts you have saved.
+
+Terms of use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Privacy policy: https://kylediaslobo.github.io/ReceiptScanner/privacy.html
+
+## The plan
+
+| Field | Value |
+|---|---|
+| Type | Auto-renewable subscription |
+| Subscription group | SlipHappens |
+| Reference name | SlipHappens Yearly |
+| Product ID | `com.kyled.sliphappens.yearly` (must match `PlanStore.productID`) |
+| Duration | 1 year |
+| Price | R49.99 in South Africa; Apple's equivalent everywhere else |
+| Introductory offer | Free trial, 1 month, new subscribers, all countries, no end date |
+| Display name | SlipHappens Yearly |
+| Description | Add, scan and edit receipts |
+| Review screenshot | `store/screenshots/6-plan.png` |
+| Review notes | The plan screen opens when someone without the plan taps "Scan a receipt", and from Settings > Plan. |
 
 ## App Privacy answers
 
@@ -75,6 +97,8 @@ Signing in: use the demo account given above. Anyone can also create an account 
 To try the main flow: on the receipts list tap the camera button, photograph any printed receipt (or choose one from the photo library), check the details the app read from it, choose what the expense was for, and tap Save. The export button at the top of the list makes an Excel claim form or a PDF of the receipt photos.
 
 The date, company and amount are read from the photo on the device with Apple's Vision framework. No third-party AI or OCR service is used.
+
+The plan: adding or changing receipts needs the SlipHappens Yearly subscription (one month free, then yearly). Tap "Scan a receipt" without the plan and the plan screen opens; it is also under Settings > Plan, with Restore purchases and links to the terms and privacy policy. Without the plan, saved receipts can still be seen, exported and deleted.
 
 Account deletion: Settings > Delete account. It removes the account, its receipts and its photos immediately.
 

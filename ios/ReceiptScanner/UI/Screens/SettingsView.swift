@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Your name for the form, the currency, the monthly reminder, the recent-photos recovery screen,
-/// and the account.
+/// Your name for the form, the currency, the plan, the monthly reminder, the recent-photos
+/// recovery screen, and the account.
 struct SettingsView: View {
     @EnvironmentObject private var app: AppModel
+    @EnvironmentObject private var plan: PlanStore
     @AppStorage(MonthlyReminder.enabledKey) private var reminderOn = true
 
     /// True after the reminder was switched on but the phone won't allow notifications.
@@ -42,6 +43,18 @@ struct SettingsView: View {
                 Text("Money")
             } footer: {
                 Text("The symbol shown next to amounts, in the app and on exports. Amounts aren't converted.")
+            }
+            .listRowBackground(Theme.surface)
+
+            Section {
+                LabeledContent("Plan", value: plan.state.name)
+                Button(plan.state.isActive ? "Manage or cancel" : "See the yearly plan") {
+                    app.showPlan = true
+                }
+            } header: {
+                Text("Plan")
+            } footer: {
+                Text(plan.state.detail)
             }
             .listRowBackground(Theme.surface)
 
@@ -93,7 +106,7 @@ struct SettingsView: View {
                 Text("Account")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Receipts and their photos are kept until you delete them. A deleted receipt's photo is removed within a week. Deleting your account removes everything straight away.")
+                    Text("Receipts and their photos are kept until you delete them. A deleted receipt's photo is removed within a week. Deleting your account removes everything straight away. It doesn't cancel a paid plan: do that under Plan above.")
                     if let error {
                         Text(error).foregroundStyle(Theme.danger)
                     }
@@ -133,7 +146,7 @@ struct SettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your receipts and photos are deleted with it. This can't be undone.")
+            Text("Your receipts and photos are deleted with it. This can't be undone. A paid plan isn't cancelled by this: cancel it in the App Store.")
         }
     }
 
@@ -197,7 +210,7 @@ struct RecentPhotosView: View {
                 LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(photos) { photo in
                         Button {
-                            app.review = .stored(path: photo.name)
+                            app.open(.stored(path: photo.name))
                         } label: {
                             photoCell(photo)
                         }

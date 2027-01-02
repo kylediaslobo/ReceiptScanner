@@ -49,17 +49,23 @@ final class AppModel: ObservableObject {
     @Published private(set) var dataVersion = 0
     /// Non-nil while the "Update available" notice is showing.
     @Published private(set) var update: AvailableUpdate?
+    /// True while the plan screen is open.
+    @Published var showPlan = false
 
     /// Set by "Later", so the notice stays away until the app is next opened from scratch.
     private var updateDismissed = false
     private var lastUpdateCheck = Date.distantPast
 
     let api: Supabase
+    /// The paid yearly plan. Adding or changing receipts needs it; seeing, exporting and
+    /// deleting them doesn't.
+    let plan: PlanStore
 
     private static let fullNameKey = "full_name"
     private static let currencyKey = "currency"
 
     init() {
+        plan = PlanStore()
         fullName = UserDefaults.standard.string(forKey: Self.fullNameKey) ?? ""
         currency = Currency.withCode(UserDefaults.standard.string(forKey: Self.currencyKey)) ?? Currency.deviceDefault
 
@@ -84,8 +90,9 @@ final class AppModel: ObservableObject {
 
     /// A signed-in app talking to `api`, with nothing read from the device. Used by the tests,
     /// which take the App Store screenshots this way.
-    init(api: Supabase, email: String, fullName: String, currency: Currency) {
+    init(api: Supabase, email: String, fullName: String, currency: Currency, plan: PlanStore) {
         self.api = api
+        self.plan = plan
         self.email = email
         self.fullName = fullName
         self.currency = currency
@@ -143,6 +150,17 @@ final class AppModel: ObservableObject {
         update = nil
     }
 
+    /// Opens the review screen for someone with the plan, and the plan screen for anyone else.
+    func open(_ input: ReviewInput) {
+        Task {
+            if await plan.isActive() {
+                review = input
+            } else {
+                showPlan = true
+            }
+        }
+    }
+
     /// Call after saving or deleting receipts.
     func dataChanged() {
         dataVersion += 1
@@ -150,6 +168,7 @@ final class AppModel: ObservableObject {
 
     private func sessionEnded() {
         review = nil
+        showPlan = false
         email = ""
         phase = .signedOut
     }
