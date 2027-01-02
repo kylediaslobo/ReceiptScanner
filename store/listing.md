@@ -64,15 +64,16 @@ Privacy policy: https://kylediaslobo.github.io/ReceiptScanner/privacy.html
 | Field | Value |
 |---|---|
 | Type | Auto-renewable subscription |
-| Subscription group | SlipHappens |
-| Reference name | SlipHappens Yearly |
+| Subscription group | SlipHappens (ID 22804832) |
+| Reference name | SlipHappens Yearly (Apple ID 6855469486) |
 | Product ID | `com.kyled.sliphappens.yearly` (must match `PlanStore.productID`) |
 | Duration | 1 year |
-| Price | R49.99 in South Africa; Apple's equivalent everywhere else |
-| Introductory offer | Free trial, 1 month, new subscribers, all countries, no end date |
+| Price | R49.99 in South Africa, set as the base price (R50.00 is not a price Apple offers); Apple's equivalent everywhere else, e.g. $1.99, €1.99, £1.99 |
+| Availability | 1 year upfront, all 175 countries and regions (the app itself is in 147) |
+| Introductory offer | Free for the first month, all countries, from 2 January 2027 with no end date |
 | Display name | SlipHappens Yearly |
-| Description | Add, scan and edit receipts |
-| Review screenshot | `store/screenshots/6-plan.png` |
+| Description | Scan, add and edit receipts |
+| Review screenshot | `store/screenshots/medium/6-plan.png` |
 | Review notes | The plan screen opens when someone without the plan taps "Scan a receipt", and from Settings > Plan. |
 
 ## App Privacy answers
