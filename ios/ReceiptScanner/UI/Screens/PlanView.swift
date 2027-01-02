@@ -69,6 +69,7 @@ struct PlanView: View {
                         Task { await restore() }
                     }
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.link)
                     .frame(minHeight: 44)
                     .padding(.top, 8)
 
@@ -81,6 +82,7 @@ struct PlanView: View {
                         }
                     }
                     .font(.footnote)
+                    .foregroundStyle(Theme.link)
                     .padding(.top, 4)
                 }
                 .foregroundStyle(Theme.onGround)
