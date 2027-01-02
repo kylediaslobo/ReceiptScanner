@@ -23,7 +23,7 @@ first submission (29 December 2026) was free. The screenshots are taken by `Scre
 
 ## Promotional text
 
-Photograph a receipt and SlipHappens reads the date, company and amount for you. Export the month as an Excel claim form and a PDF of the photos. First month free, no adverts.
+Photograph a receipt and SlipHappens reads the date and amount for you. Export the month as an Excel claim form and a PDF of the photos. First month free, no adverts.
 
 ## Keywords
 
@@ -33,12 +33,13 @@ receipt,expense,claim,scanner,slip,reimbursement,excel,pdf,travel,business,invoi
 
 SlipHappens turns a pocketful of till slips into a finished expense claim.
 
-Photograph a receipt and the app crops it, straightens it, and reads the date, the company and the total for you. Check them, say what the expense was for, and save. At the end of the month, export everything as an Excel claim form with a PDF of the receipt photos to go with it.
+Photograph a receipt and the app crops it, straightens it, and reads the date, the total and where it was bought for you. Check them, say what the expense was for and which company you went to see, and save. At the end of the month, export everything as an Excel claim form with a PDF of the receipt photos to go with it.
 
 WHAT IT DOES
 • Photographs receipts with the iPhone camera, or takes one from your photo library
 • Crops and straightens the receipt out of the photo
-• Reads the date, company and amount from the receipt, on the phone itself
+• Reads the date, the amount and where it was bought from the receipt, on the phone itself
+• Records the company you went to see and who was there; first names are enough
 • Offers your usual expense types, such as Lunch, Supper and Airport Parking, or lets you type your own
 • Keeps a description with each receipt, for the reason it was needed
 • Groups receipts by month with a running total
@@ -95,9 +96,9 @@ SlipHappens records expense receipts and exports them as a claim form.
 
 Signing in: use the demo account given above. Anyone can also create an account inside the app with an email address and a password of 8 or more characters; no confirmation email is needed.
 
-To try the main flow: on the receipts list tap the camera button, photograph any printed receipt (or choose one from the photo library), check the details the app read from it, choose what the expense was for, and tap Save. The export button at the top of the list makes an Excel claim form or a PDF of the receipt photos.
+To try the main flow: on the receipts list tap the camera button, photograph any printed receipt (or choose one from the photo library), check the details the app read from it, choose what the expense was for, type a name under Company visited (it is required; any name will do), and tap Save. The export button at the top of the list makes an Excel claim form or a PDF of the receipt photos.
 
-The date, company and amount are read from the photo on the device with Apple's Vision framework. No third-party AI or OCR service is used.
+The date, the amount and the place it was bought are read from the photo on the device with Apple's Vision framework. No third-party AI or OCR service is used.
 
 The plan: adding or changing receipts needs the SlipHappens Yearly subscription (one month free, then yearly). Tap "Scan a receipt" without the plan and the plan screen opens; it is also under Settings > Plan, with Restore purchases and links to the terms and privacy policy. Without the plan, saved receipts can still be seen, exported and deleted.
 

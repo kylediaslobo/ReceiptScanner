@@ -12,7 +12,7 @@ struct PlanView: View {
     @State private var managing = false
 
     private let benefits = [
-        "Scan receipts and have the date, company and amount read for you",
+        "Scan receipts and have the date and amount read for you",
         "Export each month as an Excel claim form and a PDF of the photos",
         "Your receipts on any iPhone you sign in on"
     ]
