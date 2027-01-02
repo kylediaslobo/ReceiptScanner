@@ -28,7 +28,7 @@ struct SettingsView: View {
             } header: {
                 Text("Your name")
             } footer: {
-                Text("Printed on the claim form, and filled in as Names on each new receipt.")
+                Text("Printed on the claim form. Your first name starts off Names on each new receipt.")
             }
             .listRowBackground(Theme.surface)
 

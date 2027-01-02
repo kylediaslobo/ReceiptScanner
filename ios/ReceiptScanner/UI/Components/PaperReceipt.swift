@@ -3,7 +3,10 @@ import SwiftUI
 /// Values from earlier receipts, offered as one-tap chips beside the prompted fields.
 struct Suggestions: Equatable {
     var natureOfExpense: [String] = []
+    /// Companies that issued earlier receipts.
     var company: [String] = []
+    /// Companies visited before.
+    var visitedCompany: [String] = []
 }
 
 /// The receipt drawn as a slip of paper, holding one line of the expense claim form.
@@ -16,7 +19,7 @@ struct PaperReceipt: View {
     @EnvironmentObject private var app: AppModel
 
     private enum Field: Hashable {
-        case nature, company, names, description, amount
+        case nature, visited, names, company, description, amount
     }
 
     @FocusState private var focus: Field?
@@ -45,16 +48,29 @@ struct PaperReceipt: View {
             }
             field("Or type something else", text: $draft.natureOfExpense, focus: .nature, multiline: true)
 
-            label("Company")
-            field("Which company?", text: $draft.company, focus: .company, capitalization: .words)
+            if editable || !draft.visitedCompany.isBlank {
+                label("Company visited")
+                field("Whose company did you see?", text: $draft.visitedCompany, focus: .visited, capitalization: .words)
+            }
+            if editable {
+                SuggestionChips(current: draft.visitedCompany, options: suggestions.visitedCompany) {
+                    draft.visitedCompany = $0
+                }
+            }
+
+            label("Names")
+            field("First names will do, e.g. Pedro/Victor", text: $draft.names, focus: .names, capitalization: .words)
+
+            // Where the receipt came from. Read off the photo when it can be; not needed to save.
+            if editable || !draft.company.isBlank {
+                label("Bought from")
+                field("Shop or restaurant (optional)", text: $draft.company, focus: .company, capitalization: .words)
+            }
             if editable {
                 SuggestionChips(current: draft.company, options: suggestions.company) {
                     draft.company = $0
                 }
             }
-
-            label("Names")
-            field("Who was there? e.g. Pedro/Victor", text: $draft.names, focus: .names, capitalization: .words)
 
             if editable || !draft.description.isBlank {
                 label("Description")

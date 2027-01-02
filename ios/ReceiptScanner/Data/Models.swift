@@ -6,6 +6,7 @@ struct Receipt: Codable, Identifiable, Hashable {
     /// ISO date, yyyy-MM-dd.
     let expenseDate: String
     let natureOfExpense: String
+    /// The company that issued the receipt: the shop or restaurant. May be empty.
     let company: String
     let names: String
     let amount: Double
@@ -13,9 +14,16 @@ struct Receipt: Codable, Identifiable, Hashable {
     let createdAt: String
     /// The reason for the expense, in the user's words. May be empty.
     var description = ""
+    /// The company the claimant went to see. Empty on receipts saved before it was asked for.
+    var visitedCompany = ""
+
+    /// What goes in the claim form's "Company" column: the company visited, or for an older
+    /// receipt without one, the company that issued the receipt.
+    var formCompany: String { visitedCompany.isBlank ? company : visitedCompany }
 
     enum CodingKeys: String, CodingKey {
         case id, company, names, amount, description
+        case visitedCompany = "visited_company"
         case expenseDate = "expense_date"
         case natureOfExpense = "nature_of_expense"
         case imagePath = "image_path"
@@ -24,7 +32,7 @@ struct Receipt: Codable, Identifiable, Hashable {
 }
 
 extension Receipt {
-    /// Written out so that a row without a description still decodes. In an extension, so the
+    /// Written out so that a row without a description or a visited company still decodes. In an extension, so the
     /// member-by-member initialiser is kept.
     init(from decoder: Decoder) throws {
         let row = try decoder.container(keyedBy: CodingKeys.self)
@@ -37,19 +45,22 @@ extension Receipt {
             amount: try row.decode(Double.self, forKey: .amount),
             imagePath: try row.decodeIfPresent(String.self, forKey: .imagePath),
             createdAt: try row.decode(String.self, forKey: .createdAt),
-            description: try row.decodeIfPresent(String.self, forKey: .description) ?? ""
+            description: try row.decodeIfPresent(String.self, forKey: .description) ?? "",
+            visitedCompany: try row.decodeIfPresent(String.self, forKey: .visitedCompany) ?? ""
         )
     }
 }
 
-/// The two prompted fields from earlier receipts, used to suggest values on the review screen.
+/// The prompted fields from earlier receipts, used to suggest values on the review screen.
 struct PastChoice: Codable {
     let natureOfExpense: String
     let company: String
+    let visitedCompany: String
 
     enum CodingKeys: String, CodingKey {
         case company
         case natureOfExpense = "nature_of_expense"
+        case visitedCompany = "visited_company"
     }
 }
 

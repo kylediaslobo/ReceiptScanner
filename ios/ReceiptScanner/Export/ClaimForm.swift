@@ -69,7 +69,8 @@ enum ClaimForm {
             let r: Receipt? = i < sorted.count ? sorted[i] : nil
             x.set(row, A, r.map { XlsxWriter.Value.date($0.expenseDate) }, dateStyle)
             x.merge(row, B, C, r.map { XlsxWriter.Value.text($0.natureOfExpense) }, box)
-            x.merge(row, D, E, r.map { XlsxWriter.Value.text($0.company) }, box)
+            // The company the claimant went to see.
+            x.merge(row, D, E, r.map { XlsxWriter.Value.text($0.formCompany) }, box)
             x.merge(row, F, G, r.map { XlsxWriter.Value.text($0.names) }, box)
             x.set(row, H, r.map { XlsxWriter.Value.number($0.amount.decimal) }, money)
         }

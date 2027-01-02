@@ -85,7 +85,7 @@ struct ReceiptListView: View {
                 }
                 Button("Later", role: .cancel) {}
             } message: {
-                Text("As it should appear on the claim form. It also fills in Names on each new receipt.")
+                Text("As it should appear on the claim form. Your first name also starts off Names on each new receipt.")
             }
             .alert(deleteTitle, isPresented: askingToDelete, presenting: monthToDelete) { month in
                 Button("Delete \(count(in: month)) receipts", role: .destructive) {
@@ -234,7 +234,7 @@ struct ReceiptListView: View {
             Text("Scan your first receipt")
                 .font(.headline)
                 .foregroundStyle(Theme.onGround)
-            Text("Take a photo and say what it was for. The date, company and amount are read from the photo when they can be.")
+            Text("Take a photo, then say what it was for and which company you went to see. The date and amount are read from the photo when they can be.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.onGroundMuted)
                 .multilineTextAlignment(.center)
@@ -375,7 +375,7 @@ private struct ReceiptRow: View {
                     .font(ReceiptFont.body.weight(.bold))
             }
             .foregroundStyle(Theme.onGround)
-            Text([ISODay.display(receipt.expenseDate), receipt.company, receipt.names].joined(separator: " · "))
+            Text([ISODay.display(receipt.expenseDate), receipt.formCompany, receipt.names].filter { !$0.isBlank }.joined(separator: " · "))
                 .font(.subheadline)
                 .foregroundStyle(Theme.onGroundMuted)
                 .lineLimit(1)

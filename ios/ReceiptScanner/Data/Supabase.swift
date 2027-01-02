@@ -209,10 +209,10 @@ actor Supabase {
         return try decode(try await authed(makeRequest("POST", "rest/v1/rpc/save_receipt", body: body)))
     }
 
-    /// Nature-of-expense and company values from recent receipts, newest first, for suggestions.
+    /// Nature-of-expense and both company values from recent receipts, newest first, for suggestions.
     func pastChoices() async throws -> [PastChoice] {
         let query = [
-            URLQueryItem(name: "select", value: "nature_of_expense,company"),
+            URLQueryItem(name: "select", value: "nature_of_expense,company,visited_company"),
             URLQueryItem(name: "order", value: "created_at.desc"),
             URLQueryItem(name: "limit", value: "300"),
         ]

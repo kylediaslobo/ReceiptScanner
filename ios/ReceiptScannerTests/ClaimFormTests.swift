@@ -88,13 +88,50 @@ final class ClaimFormTests: XCTestCase {
     }
 
     func testValidatesADraft() {
-        var draft = ReceiptDraft(date: "2026-10-14", natureOfExpense: "Supper", company: "HellermannTyton", names: "Pedro", amount: "229.90")
+        var draft = ReceiptDraft(date: "2026-10-14", natureOfExpense: "Supper", names: "Pedro", amount: "229.90", visitedCompany: "HellermannTyton")
         XCTAssertNil(draft.validate())
         draft.amount = "lots"
         XCTAssertEqual(draft.validate(), "The amount isn't a number")
         draft.amount = "229.90"
-        draft.company = "  "
-        XCTAssertEqual(draft.validate(), "Add the company")
+        draft.visitedCompany = "  "
+        XCTAssertEqual(draft.validate(), "Add the company you visited")
+    }
+
+    func testTheCompanyVisitedIsNeededAndTheIssuerIsNot() throws {
+        var draft = ReceiptDraft(date: "2026-10-14", natureOfExpense: "Supper", names: "Pedro", amount: "229.90")
+        draft.company = "Ocean Basket"
+        XCTAssertEqual(draft.validate(), "Add the company you visited")
+        draft.visitedCompany = " Cabstrut "
+        draft.company = ""
+        XCTAssertNil(draft.validate())
+
+        let sent = try XCTUnwrap(draft.saveParams["p_receipt"] as? [String: Any])
+        XCTAssertEqual(sent["visited_company"] as? String, "Cabstrut")
+        XCTAssertEqual(sent["company"] as? String, "")
+
+        draft.visitedCompany = String(repeating: "x", count: 201)
+        XCTAssertEqual(draft.validate(), "Company visited is too long")
+    }
+
+    func testTheFormsCompanyColumnIsTheCompanyVisited() throws {
+        let json = """
+        [{"id":"a","expense_date":"2026-10-14","nature_of_expense":"Supper","company":"Ocean Basket","names":"Pedro",
+          "amount":229.9,"image_path":null,"created_at":"2026-10-14T12:00:00Z","visited_company":"Cabstrut"},
+         {"id":"b","expense_date":"2026-10-15","nature_of_expense":"Lunch","company":"HellermannTyton","names":"Pedro",
+          "amount":100,"image_path":null,"created_at":"2026-10-15T12:00:00Z"},
+         {"id":"c","expense_date":"2026-10-16","nature_of_expense":"Snack","company":"","names":"Pedro",
+          "amount":30,"image_path":null,"created_at":"2026-10-16T12:00:00Z","visited_company":"Voltex"}]
+        """
+        let rows = try JSONDecoder().decode([Receipt].self, from: Data(json.utf8))
+        // A receipt saved before the question was asked falls back to the company on the receipt.
+        XCTAssertEqual(rows.map(\.formCompany), ["Cabstrut", "HellermannTyton", "Voltex"])
+        XCTAssertEqual(rows[0].draft.visitedCompany, "Cabstrut")
+        XCTAssertEqual(rows[0].draft.company, "Ocean Basket")
+
+        let form = String(decoding: ClaimForm.xlsx(claimant: "Pedro", month: YearMonth(year: 2026, month: 10), receipts: rows), as: UTF8.self)
+        XCTAssertTrue(form.contains("Cabstrut"))
+        XCTAssertTrue(form.contains("Voltex"))
+        XCTAssertFalse(form.contains("Ocean Basket"))
     }
 
     func testGroupsReceiptsByMonthNewestFirst() {
@@ -136,7 +173,7 @@ final class UpdateCheckTests: XCTestCase {
 
 final class ReceiptDetailsTests: XCTestCase {
     func testADescriptionIsSavedAndLimited() throws {
-        var draft = ReceiptDraft(date: "2026-10-14", natureOfExpense: "Supper", company: "Cabstrut", names: "Pedro", amount: "229.90")
+        var draft = ReceiptDraft(date: "2026-10-14", natureOfExpense: "Supper", names: "Pedro", amount: "229.90", visitedCompany: "Cabstrut")
         draft.description = "  Dinner with the client after the site visit  "
         XCTAssertNil(draft.validate())
         let sent = try XCTUnwrap(draft.saveParams["p_receipt"] as? [String: Any])

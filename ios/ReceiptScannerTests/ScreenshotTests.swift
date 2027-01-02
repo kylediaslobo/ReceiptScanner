@@ -50,17 +50,18 @@ final class ScreenshotTests: XCTestCase {
     }
 
     private func sampleReceipts() -> [[String: Any]] {
-        let rows: [(Int, String, String, String, Double, String)] = [
-            (1, "Lunch", "Harbour Coffee Co", claimant, 144.50, "Working lunch with the supplier"),
-            (2, "Airport Parking", "Skyline Parking", claimant, 310.00, ""),
-            (4, "Supper", "The Corner Deli", "Alex Morgan/Sam Lee", 486.00, "Dinner after the site visit"),
-            (6, "Accommodation", "Baobab Lodge", claimant, 1895.00, "One night, client workshop"),
-            (9, "Breakfast", "Sunrise Diner", claimant, 96.00, ""),
-            (13, "Snack", "Harbour Coffee Co", claimant, 52.00, ""),
-            (34, "Lunch", "The Corner Deli", "Alex Morgan/Sam Lee", 268.50, ""),
-            (37, "Supper", "Riverside Grill", claimant, 342.00, "Team dinner"),
-            (40, "Airport Parking", "Skyline Parking", claimant, 465.00, ""),
-            (44, "Accommodation", "Baobab Lodge", claimant, 3790.00, "Two nights, regional meeting"),
+        // Days ago, nature of expense, bought from, company visited, names, amount, description.
+        let rows: [(Int, String, String, String, String, Double, String)] = [
+            (1, "Lunch", "Harbour Coffee Co", "Northwind Electrical", "Alex/Sam", 144.50, "Working lunch with the supplier"),
+            (2, "Airport Parking", "Skyline Parking", "Northwind Electrical", "Alex", 310.00, ""),
+            (4, "Supper", "The Corner Deli", "Bluegum Controls", "Alex/Sam/Thandi", 486.00, "Dinner after the site visit"),
+            (6, "Accommodation", "Baobab Lodge", "Bluegum Controls", "Alex", 1895.00, "One night, client workshop"),
+            (9, "Breakfast", "Sunrise Diner", "Karoo Switchgear", "Alex/Jo", 96.00, ""),
+            (13, "Snack", "Harbour Coffee Co", "Northwind Electrical", "Alex", 52.00, ""),
+            (34, "Lunch", "The Corner Deli", "Karoo Switchgear", "Alex/Jo", 268.50, ""),
+            (37, "Supper", "Riverside Grill", "Bluegum Controls", "Alex/Thandi", 342.00, "Team dinner"),
+            (40, "Airport Parking", "Skyline Parking", "Karoo Switchgear", "Alex", 465.00, ""),
+            (44, "Accommodation", "Baobab Lodge", "Northwind Electrical", "Alex", 3790.00, "Two nights, regional meeting"),
         ]
         return rows.enumerated().map { index, row in
             [
@@ -68,11 +69,12 @@ final class ScreenshotTests: XCTestCase {
                 "expense_date": day(row.0),
                 "nature_of_expense": row.1,
                 "company": row.2,
-                "names": row.3,
-                "amount": row.4,
+                "visited_company": row.3,
+                "names": row.4,
+                "amount": row.5,
                 "image_path": "sample/\(index).jpg",
                 "created_at": "\(day(row.0))T12:00:00+00:00",
-                "description": row.5,
+                "description": row.6,
             ]
         }
     }

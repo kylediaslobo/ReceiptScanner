@@ -65,7 +65,7 @@ struct HomeView: View {
                 }
         }
         .fullScreenCover(item: $app.review) { input in
-            ReviewView(input: input, api: app.api, defaultNames: app.fullName)
+            ReviewView(input: input, api: app.api, defaultNames: app.firstName)
         }
         .sheet(isPresented: $app.showPlan) {
             PlanView()

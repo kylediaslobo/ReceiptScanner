@@ -36,7 +36,11 @@ enum ReceiptPDF {
         let heading = [ISODay.display(receipt.expenseDate), receipt.natureOfExpense, currency.format(receipt.amount)]
             .joined(separator: "  ·  ")
         top += write(heading, font: .boldSystemFont(ofSize: 13), color: .black, top: top, width: width) + 4
-        top += write([receipt.company, receipt.names].joined(separator: "  ·  "), font: .systemFont(ofSize: 11), color: .darkGray, top: top, width: width)
+        var who = [receipt.formCompany, receipt.names]
+        if !receipt.visitedCompany.isBlank, !receipt.company.isBlank {
+            who.append("Bought from \(receipt.company.trimmed)")
+        }
+        top += write(who.filter { !$0.isBlank }.joined(separator: "  ·  "), font: .systemFont(ofSize: 11), color: .darkGray, top: top, width: width)
         if !receipt.description.isBlank {
             top += 4 + write(receipt.description.trimmed, font: .systemFont(ofSize: 11), color: .black, top: top + 4, width: width)
         }

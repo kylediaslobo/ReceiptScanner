@@ -20,7 +20,7 @@ final class ReviewModel: ObservableObject {
     @Published private(set) var localPhoto: UIImage?
     /// True while `localPhoto` is the cropped version.
     @Published private(set) var cropped = false
-    /// The fields that were filled in from the print on the photo, e.g. ["date", "company"].
+    /// The fields that were filled in from the print on the photo, e.g. ["date", "amount"].
     @Published private(set) var readFromPhoto: [String] = []
 
     /// The photo exactly as it was taken.
@@ -50,8 +50,8 @@ final class ReviewModel: ObservableObject {
             // Show progress from the first frame instead of flashing an empty form.
             working = "Loading receipt…"
         } else {
-            // A new receipt starts with the claimant's name. The date, company and amount are
-            // read off the photo when they can be; everything else is typed in.
+            // A new receipt starts with the claimant's first name. The date, where it was bought
+            // and the amount are read off the photo when they can be; everything else is typed in.
             draft = ReceiptDraft(names: defaultNames, imagePath: path)
         }
     }
@@ -72,7 +72,7 @@ final class ReviewModel: ObservableObject {
         await readPhoto()
     }
 
-    /// Fills in the date, the company and the amount from the print on the photo, where they can
+    /// Fills in the date, the issuing company and the amount from the print on the photo, where they can
     /// be made out and haven't been entered already. Runs on the phone; see `ReceiptReader`.
     private func readPhoto() async {
         guard !isEdit, let photo = localPhoto else { return }
@@ -85,7 +85,7 @@ final class ReviewModel: ObservableObject {
         }
         if draft.company.isBlank, let company = reading.company {
             draft.company = company
-            filled.append("company")
+            filled.append("place it was bought")
         }
         if draft.amount.isBlank, let amount = reading.amount {
             draft.amount = NSDecimalNumber(decimal: amount).doubleValue.moneyText
@@ -129,7 +129,8 @@ final class ReviewModel: ObservableObject {
         let past = (try? await api.pastChoices()) ?? []
         suggestions = Suggestions(
             natureOfExpense: Self.rankByUse(past.map(\.natureOfExpense) + Self.commonExpenses),
-            company: Self.rankByUse(past.map(\.company))
+            company: Self.rankByUse(past.map(\.company)),
+            visitedCompany: Self.rankByUse(past.map(\.visitedCompany))
         )
     }
 
@@ -301,7 +302,7 @@ struct ReviewView: View {
                     Text(
                         model.isEdit
                             ? "Change anything that's wrong, then save."
-                            : "Say what it was for. The date, company and amount are read from the photo when they can be; fill in any that are missing."
+                            : "Say what it was for and which company you went to see. The date, the place it was bought and the amount are read from the photo when they can be."
                     )
                     .font(.footnote)
                     .foregroundStyle(Theme.onGroundMuted)
@@ -320,7 +321,7 @@ struct ReviewView: View {
         let fields = model.readFromPhoto
         if fields.isEmpty { return nil }
         if fields.count == 1 { return "The \(fields[0]) was read from the photo. Check it before saving." }
-        // "date, company and amount"
+        // "date, place it was bought and amount"
         let list = fields.dropLast().joined(separator: ", ") + " and " + (fields.last ?? "")
         return "The \(list) were read from the photo. Check them before saving."
     }

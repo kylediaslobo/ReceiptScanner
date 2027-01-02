@@ -7,23 +7,29 @@ struct ReceiptDraft: Equatable {
     /// ISO date, yyyy-MM-dd. Blank until picked.
     var date = ""
     var natureOfExpense = ""
+    /// The company that issued the receipt. Optional.
     var company = ""
     var names = ""
     var amount = ""
     var imagePath: String?
     /// The reason for the expense. Optional.
     var description = ""
+    /// The company the claimant went to see. It is the claim form's "Company" column.
+    var visitedCompany = ""
 
     /// A message describing the first problem, or nil if the draft can be saved.
     func validate() -> String? {
         if date.isBlank { return "Pick the date" }
         if !ISODay.isValid(date) { return "That date isn't valid" }
         if natureOfExpense.isBlank { return "Add the nature of expense" }
-        if company.isBlank { return "Add the company" }
+        if visitedCompany.isBlank { return "Add the company you visited" }
         if names.isBlank { return "Add the names" }
         if amount.isBlank { return "Add the amount" }
         if parseAmount(amount) == nil { return "The amount isn't a number" }
-        let limited = [("Nature of expense", natureOfExpense), ("Company", company), ("Names", names)]
+        let limited = [
+            ("Nature of expense", natureOfExpense), ("Company visited", visitedCompany),
+            ("Names", names), ("Bought from", company),
+        ]
         if let tooLong = limited.first(where: { $0.1.trimmed.count > 200 }) {
             return "\(tooLong.0) is too long"
         }
@@ -37,6 +43,7 @@ struct ReceiptDraft: Equatable {
             "expense_date": date.trimmed,
             "nature_of_expense": natureOfExpense.trimmed,
             "company": company.trimmed,
+            "visited_company": visitedCompany.trimmed,
             "names": names.trimmed,
             "description": description.trimmed,
             "amount": NSNull(),
@@ -59,7 +66,8 @@ extension Receipt {
             names: names,
             amount: amount.moneyText,
             imagePath: imagePath,
-            description: description
+            description: description,
+            visitedCompany: visitedCompany
         )
     }
 }

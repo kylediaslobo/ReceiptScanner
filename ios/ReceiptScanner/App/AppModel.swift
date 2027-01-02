@@ -41,6 +41,12 @@ final class AppModel: ObservableObject {
     /// The claimant's name, kept on the device. It goes in the form's "Name" box and is the
     /// default for each receipt's "Names" column.
     @Published private(set) var fullName: String
+    /// What a new receipt's Names starts with: the first of the claimant's names. Surnames
+    /// aren't needed there, though one can be typed.
+    var firstName: String {
+        fullName.split(separator: " ").first.map(String.init) ?? ""
+    }
+
     /// The currency amounts are shown in, kept on the device.
     @Published private(set) var currency: Currency
     /// Non-nil while the review screen is open.
