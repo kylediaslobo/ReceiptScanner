@@ -48,17 +48,22 @@ struct PlanOffer: Equatable {
     }
 }
 
-/// Whether this Apple ID has the yearly plan.
+/// Whether this person may add receipts: through the yearly plan on their Apple ID, or because
+/// their SlipHappens account has been given free access.
 enum PlanState: Equatable {
     /// Not yet asked the App Store.
     case checking
     case inactive
     /// `willRenew` is false once the person has cancelled; the plan then runs until `expires`.
     case active(expires: Date?, inFreeTrial: Bool, willRenew: Bool)
+    /// The signed-in account is on the server's free-access list. Nothing is paid.
+    case complimentary
 
     var isActive: Bool {
-        if case .active = self { return true }
-        return false
+        switch self {
+        case .active, .complimentary: return true
+        case .checking, .inactive: return false
+        }
     }
 
     /// A word or two for Settings.
@@ -67,6 +72,7 @@ enum PlanState: Equatable {
         case .checking: return "Checking"
         case .inactive: return "No plan"
         case .active(_, let inFreeTrial, _): return inFreeTrial ? "Free trial" : "Yearly plan"
+        case .complimentary: return "Free access"
         }
     }
 
@@ -84,13 +90,15 @@ enum PlanState: Equatable {
             return inFreeTrial
                 ? "Your free trial runs until \(day). The yearly plan starts then unless you cancel first."
                 : "Renews on \(day)."
+        case .complimentary:
+            return "This account has free access. No subscription is needed."
         }
     }
 }
 
 /// The paid plan: one yearly subscription bought through the App Store. The plan belongs to the
 /// Apple ID, not to the SlipHappens account, so it is checked on the phone and the server never
-/// hears about it.
+/// hears about it. A few accounts are let in without it; that list is kept on the server.
 @MainActor
 final class PlanStore: ObservableObject {
     /// The subscription's Product ID in App Store Connect.
@@ -104,6 +112,11 @@ final class PlanStore: ObservableObject {
 
     private var product: Product?
     private var updates: Task<Void, Never>?
+    /// What the App Store says about this Apple ID.
+    private var purchased: PlanState = .checking
+    /// Whether the signed-in account is on the free-access list.
+    private var freeAccess = false
+    private var freeAccessCheck: Task<Void, Never>?
     /// A plan that never asks the App Store. Used by the tests.
     private let fixed: Bool
 
@@ -124,13 +137,48 @@ final class PlanStore: ObservableObject {
     init(fixed state: PlanState, offer: PlanOffer? = nil) {
         self.state = state
         self.offer = offer
+        purchased = state
         fixed = true
+    }
+
+    /// The account whose free access was last confirmed, so it still holds with no signal.
+    private static let freeAccessKey = "free_access_account"
+
+    /// Call when an account is signed in. `ask` puts the question to the server; until it
+    /// answers, the last answer for this account stands. Pass nil once nobody is signed in.
+    func setAccount(_ email: String?, ask: (() async throws -> Bool)? = nil) {
+        guard !fixed else { return }
+        freeAccessCheck?.cancel()
+        freeAccessCheck = nil
+        let account = email?.lowercased() ?? ""
+        let remembered = UserDefaults.standard.string(forKey: Self.freeAccessKey)
+        freeAccess = !account.isEmpty && remembered == account
+        settle()
+        guard !account.isEmpty, let ask else { return }
+        freeAccessCheck = Task { [weak self] in
+            // No answer (no signal, say) leaves what was remembered as it is.
+            guard let answer = try? await ask(), !Task.isCancelled, let self else { return }
+            self.freeAccess = answer
+            if answer {
+                UserDefaults.standard.set(account, forKey: Self.freeAccessKey)
+            } else if remembered == account {
+                UserDefaults.standard.removeObject(forKey: Self.freeAccessKey)
+            }
+            self.settle()
+        }
+    }
+
+    /// A paid plan is shown as it is, so it can still be managed; otherwise free access counts.
+    private func settle() {
+        state = !purchased.isActive && freeAccess ? .complimentary : purchased
     }
 
     /// True when the person may add or change receipts. Asks the App Store first if it hasn't
     /// answered yet.
     func isActive() async -> Bool {
         if state == .checking { await refresh() }
+        // The server may not have said yet whether this account has free access.
+        if !state.isActive { await freeAccessCheck?.value }
         return state.isActive
     }
 
@@ -146,7 +194,8 @@ final class PlanStore: ObservableObject {
             current = transaction
         }
         guard let current else {
-            state = .inactive
+            purchased = .inactive
+            settle()
             return
         }
 
@@ -159,11 +208,12 @@ final class PlanStore: ObservableObject {
                 }
             }
         }
-        state = .active(
+        purchased = .active(
             expires: current.expirationDate,
             inFreeTrial: current.offerType == .introductory,
             willRenew: willRenew
         )
+        settle()
     }
 
     /// Asks the App Store for the plan's price and whether the free trial is still on offer.

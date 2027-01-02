@@ -120,7 +120,11 @@ struct PlanView: View {
     /// The main button: start the plan, try loading it again, or manage a plan that is running.
     @ViewBuilder
     private var action: some View {
-        if plan.state.isActive {
+        if plan.state == .complimentary {
+            // Nothing to buy or manage.
+            Button("Done") { dismiss() }
+                .buttonStyle(ActionButtonStyle())
+        } else if plan.state.isActive {
             Button("Manage or cancel") { managing = true }
                 .buttonStyle(ActionButtonStyle())
         } else if let offer = plan.offer {

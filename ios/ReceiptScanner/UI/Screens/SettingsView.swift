@@ -48,8 +48,10 @@ struct SettingsView: View {
 
             Section {
                 LabeledContent("Plan", value: plan.state.name)
-                Button(plan.state.isActive ? "Manage or cancel" : "See the yearly plan") {
-                    app.showPlan = true
+                if plan.state != .complimentary {
+                    Button(plan.state.isActive ? "Manage or cancel" : "See the yearly plan") {
+                        app.showPlan = true
+                    }
                 }
             } header: {
                 Text("Plan")

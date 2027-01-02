@@ -92,6 +92,12 @@ final class AppModel: ObservableObject {
                 Task { @MainActor [weak self] in self?.sessionEnded() }
             }
         }
+        if saved != nil { checkFreeAccess() }
+    }
+
+    /// Asks the server whether the signed-in account may use the app without the paid plan.
+    private func checkFreeAccess() {
+        plan.setAccount(email) { [api] in try await api.hasFreeAccess() }
     }
 
     /// A signed-in app talking to `api`, with nothing read from the device. Used by the tests,
@@ -109,6 +115,7 @@ final class AppModel: ObservableObject {
         let session = try await api.signIn(email: email, password: password)
         self.email = session.email
         phase = .signedIn
+        checkFreeAccess()
     }
 
     /// Creates an account. True when the new user is now signed in; false when they have to
@@ -117,6 +124,7 @@ final class AppModel: ObservableObject {
         guard let session = try await api.signUp(email: email, password: password) else { return false }
         self.email = session.email
         phase = .signedIn
+        checkFreeAccess()
         return true
     }
 
@@ -177,5 +185,6 @@ final class AppModel: ObservableObject {
         showPlan = false
         email = ""
         phase = .signedOut
+        plan.setAccount(nil)
     }
 }

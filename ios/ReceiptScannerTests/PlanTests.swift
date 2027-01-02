@@ -39,6 +39,12 @@ final class PlanTests: XCTestCase {
         XCTAssertTrue(PlanState.active(expires: nil, inFreeTrial: true, willRenew: true).isActive)
     }
 
+    func testAnAccountWithFreeAccessNeedsNoPlan() {
+        XCTAssertTrue(PlanState.complimentary.isActive)
+        XCTAssertEqual(PlanState.complimentary.name, "Free access")
+        XCTAssertEqual(PlanState.complimentary.detail, "This account has free access. No subscription is needed.")
+    }
+
     func testSaysWhereThePlanStands() {
         let day = Date(timeIntervalSince1970: 1_800_000_000)
         let written = day.formatted(date: .long, time: .omitted)
@@ -70,5 +76,10 @@ final class PlanTests: XCTestCase {
         XCTAssertTrue(paidIsActive)
         XCTAssertFalse(unpaidIsActive)
         XCTAssertNil(unpaid.offer)
+
+        // A fixed plan doesn't take free access either, so tests never touch the device's settings.
+        unpaid.setAccount("someone@example.com") { true }
+        let stillUnpaid = await unpaid.isActive()
+        XCTAssertFalse(stillUnpaid)
     }
 }

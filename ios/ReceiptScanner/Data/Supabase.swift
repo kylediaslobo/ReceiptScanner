@@ -165,6 +165,11 @@ actor Supabase {
         return try JSONDecoder().decode(Int?.self, from: answer)
     }
 
+    /// Whether the signed-in account may use the app without the paid plan.
+    func hasFreeAccess() async throws -> Bool {
+        try decode(try await authed(makeRequest("POST", "rest/v1/rpc/has_free_access", body: Data("{}".utf8))))
+    }
+
     // MARK: Receipts
 
     /// Every receipt, newest expense first.
