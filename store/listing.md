@@ -75,7 +75,7 @@ Privacy policy: https://kylediaslobo.github.io/ReceiptScanner/privacy.html
 | Display name | SlipHappens Yearly |
 | Description | Scan, add and edit receipts |
 | Review screenshot | `store/screenshots/medium/6-plan.png` |
-| Review notes | The plan screen is the first screen after signing in for an account without the plan. It is also under Settings > Plan. |
+| Review notes | SlipHappens Yearly is the app's only purchase: one month free, then yearly. The app needs it to open. If it lapses, saved receipts are kept and are there again once it is active. Where to find it: sign in with an account that has no plan. The plan screen shown in the screenshot is the first screen; start the free trial there and the app opens. The same plan is under Settings > Plan. The screen shows the price and length, the free trial, Restore purchases, links to the terms of use and privacy policy, and Sign out and Delete account. |
 
 ## App Privacy answers
 
