@@ -38,8 +38,8 @@ final class AppModel: ObservableObject {
 
     @Published private(set) var phase: Phase
     @Published private(set) var email: String
-    /// The claimant's name, kept on the device. It goes in the form's "Name" box and is the
-    /// default for each receipt's "Names" column.
+    /// The claimant's name, kept on the device for each account that signs in on it. It goes in
+    /// the form's "Name" box and starts off each receipt's "Names" column.
     @Published private(set) var fullName: String
     /// What a new receipt's Names starts with: the first of the claimant's names. Surnames
     /// aren't needed there, though one can be typed.
@@ -67,12 +67,29 @@ final class AppModel: ObservableObject {
     /// deleting them doesn't.
     let plan: PlanStore
 
-    private static let fullNameKey = "full_name"
     private static let currencyKey = "currency"
+    /// Before names were kept per account, one name was kept for the whole phone under this key.
+    private static let sharedNameKey = "full_name"
+
+    /// The name typed by the account with this email, on this phone. Blank when there is none.
+    static func savedName(for email: String, in defaults: UserDefaults = .standard) -> String {
+        email.isBlank ? "" : defaults.string(forKey: nameKey(for: email)) ?? ""
+    }
+
+    static func saveName(_ name: String, for email: String, in defaults: UserDefaults = .standard) {
+        guard !email.isBlank else { return }
+        defaults.set(name, forKey: nameKey(for: email))
+    }
+
+    private static func nameKey(for email: String) -> String {
+        "full_name." + email.trimmed.lowercased()
+    }
 
     init() {
         plan = PlanStore()
-        fullName = UserDefaults.standard.string(forKey: Self.fullNameKey) ?? ""
+        // The phone-wide name can't be matched to an account, so each account is asked once more.
+        UserDefaults.standard.removeObject(forKey: Self.sharedNameKey)
+        fullName = ""
         currency = Currency.withCode(UserDefaults.standard.string(forKey: Self.currencyKey)) ?? Currency.deviceDefault
 
         guard let url = AppConfig.supabaseURL, let key = AppConfig.supabaseAnonKey else {
@@ -86,6 +103,7 @@ final class AppModel: ObservableObject {
         let saved = SessionStore.load()
         phase = saved == nil ? .signedOut : .signedIn
         email = saved?.email ?? ""
+        fullName = Self.savedName(for: email)
 
         Task { [weak self, api = self.api] in
             await api.setOnSessionEnded { [weak self] in
@@ -114,6 +132,7 @@ final class AppModel: ObservableObject {
     func signIn(email: String, password: String) async throws {
         let session = try await api.signIn(email: email, password: password)
         self.email = session.email
+        fullName = Self.savedName(for: session.email)
         phase = .signedIn
         checkFreeAccess()
     }
@@ -123,6 +142,7 @@ final class AppModel: ObservableObject {
     func signUp(email: String, password: String) async throws -> Bool {
         guard let session = try await api.signUp(email: email, password: password) else { return false }
         self.email = session.email
+        fullName = Self.savedName(for: session.email)
         phase = .signedIn
         checkFreeAccess()
         return true
@@ -140,7 +160,7 @@ final class AppModel: ObservableObject {
 
     func setFullName(_ value: String) {
         fullName = value.trimmed
-        UserDefaults.standard.set(fullName, forKey: Self.fullNameKey)
+        Self.saveName(fullName, for: email)
     }
 
     func setCurrency(_ value: Currency) {
@@ -184,6 +204,7 @@ final class AppModel: ObservableObject {
         review = nil
         showPlan = false
         email = ""
+        fullName = ""
         phase = .signedOut
         plan.setAccount(nil)
     }

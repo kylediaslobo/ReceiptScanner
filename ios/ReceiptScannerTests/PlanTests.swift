@@ -66,6 +66,23 @@ final class PlanTests: XCTestCase {
     }
 
     @MainActor
+    func testEachAccountKeepsItsOwnName() throws {
+        let suite = "names-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        AppModel.saveName("Alex Morgan", for: "alex@example.com", in: defaults)
+        XCTAssertEqual(AppModel.savedName(for: "alex@example.com", in: defaults), "Alex Morgan")
+        // Someone else signing in on the same phone starts with no name, and setting theirs
+        // leaves the first one alone.
+        XCTAssertEqual(AppModel.savedName(for: "sam@example.com", in: defaults), "")
+        AppModel.saveName("Sam Lee", for: "sam@example.com", in: defaults)
+        XCTAssertEqual(AppModel.savedName(for: "alex@example.com", in: defaults), "Alex Morgan")
+        XCTAssertEqual(AppModel.savedName(for: " Sam@Example.com ", in: defaults), "Sam Lee")
+        XCTAssertEqual(AppModel.savedName(for: "", in: defaults), "")
+    }
+
+    @MainActor
     func testAFixedPlanNeverAsksTheAppStore() async {
         let paid = PlanStore(fixed: .active(expires: nil, inFreeTrial: false, willRenew: true))
         let unpaid = PlanStore(fixed: .inactive)
